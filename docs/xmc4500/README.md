@@ -59,6 +59,15 @@ Dateien:
 | `posif` | POSIF | `POSIF_Hall`, `POSIF_QD` | [posif.md](posif.md) |
 | `rtos-misc` | FreeRTOS-Lauf, sonstige | `FreeRTOS_Blinky`, `emUSB-Device_HID_Generic` (USB nur, wenn sinnvoll) | [rtos-misc.md](rtos-misc.md) |
 
+## Werkzeuge
+
+| Werkzeug | Zweck | Doku |
+|---|---|---|
+| `scripts/xmc4500/debug-server.sh` | Renode im Hintergrund mit GDB-Server (:3333) und Robot-Server (:1234) | [debugging.md](debugging.md) |
+| `scripts/xmc4500/setup-ide.sh` | erzeugt VS-Code- und Zed-Konfiguration (F5 = bauen, starten, debuggen) | [debugging.md](debugging.md) |
+| `scripts/xmc4500/pinview.py` | Pins grafisch im Browser, Eingänge klickbar | [pinview.md](pinview.md) |
+| `scripts/xmc4500/test.sh debug` | Test für GDB-Anbindung und Pin-Viewer | beide Seiten |
+
 ## Stand
 
 Alle Komponenten sind umgesetzt und haben einen Robot-Test; die Übersicht, welches der 48 Beispiele ohne Warnungen läuft und welches nicht, steht in [example-status.md](example-status.md). Bekannte Lücken:
@@ -149,6 +158,7 @@ scripts/xmc4500/test.sh gpio-eru            # eine Komponente
 scripts/xmc4500/test.sh usic -t "UART Printf"   # nur ein Test-Case (weitere Argumente gehen an renode-test)
 scripts/xmc4500/test.sh all                 # alle
 scripts/xmc4500/test.sh list                # welche Komponenten haben einen Test
+scripts/xmc4500/test.sh debug               # GDB- und Pin-Viewer-Test
 ```
 
 Voraussetzungen: gebautes Renode (`./build.sh --net`), Python-venv `~/.venvs/renode-xmc` (Robot Framework, psutil, …; Pfad per `XMC_VENV` änderbar),
