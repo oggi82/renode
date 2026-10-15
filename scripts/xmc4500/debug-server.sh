@@ -14,7 +14,8 @@ dir="$XMC_ROOT/output/xmc4500-debug"; mkdir -p "$dir"
 pidfile="$dir/renode.pid"; log="$dir/renode.log"
 
 is_running() { [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; }
-port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# listening check without connecting: a connection to the GDB port would already start the emulation
+port_open() { ss -H -ltn "sport = :$1" 2>/dev/null | grep -q .; }
 
 stop() {
     if is_running; then

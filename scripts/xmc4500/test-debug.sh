@@ -17,6 +17,11 @@ check() { if eval "$2"; then echo "ok   - $1"; else echo "FAIL - $1"; fail=1; fi
 "$server" start GPIO_Toggle > "$work/server.log" 2>&1
 check "debug server starts" "grep -q 'Renode ready' $work/server.log"
 elf="$(xmc_elf_of GPIO_Toggle)"
+count() { python3 -c "
+import xmlrpc.client as x
+print(int(x.ServerProxy('http://localhost:1234/').run_keyword('ExecuteCommand',['sysbus.cpu ExecutedInstructions'])['return'].strip(),16))"; }
+sleep 2
+check "firmware does not run before a debugger connects" "[ \"\$(count)\" = 0 ]"
 timeout 60 "$GDB" -batch -ex "set remotetimeout 10" -ex "target remote :3333" -ex "tbreak main" -ex "continue" \
     -ex "bt" -ex "next" "$elf" > "$work/gdb.log" 2>&1
 check "gdb stops at main() with source line" "grep -q 'Temporary breakpoint 1, main () at .*main.c' $work/gdb.log"

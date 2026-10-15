@@ -48,7 +48,7 @@ flowchart LR
     RS --> M
 ```
 
-`debug-server.sh start` schreibt `output/xmc4500-debug/session.resc` (ELF laden, Plattform laden, `machine StartGdbServer 3333 true`), startet Renode abgetrennt (`setsid`, Log in `output/xmc4500-debug/renode.log`, PID in `renode.pid`) und kehrt zurück, sobald GDB- und Robot-Port offen sind. Dadurch taugt es als Pre-Launch-Task beider Editoren. Die Emulation startet, sobald GDB sich verbindet (oder sofort mit `--run`); bis dahin steht die CPU am Reset-Vektor.
+`debug-server.sh start` schreibt `output/xmc4500-debug/session.resc` (ELF laden, Plattform laden, `machine StartGdbServer 3333 true`), startet Renode abgetrennt (`setsid`, Log in `output/xmc4500-debug/renode.log`, PID in `renode.pid`) und kehrt zurück, sobald GDB- und Robot-Port offen sind. Dadurch taugt es als Pre-Launch-Task beider Editoren. Die Emulation startet erst, wenn GDB sich verbindet (`StartGdbServer … true`; jede TCP-Verbindung zum GDB-Port zählt, deshalb prüft das Skript die Ports nur passiv mit `ss`) (oder sofort mit `--run`); bis dahin steht die CPU am Reset-Vektor.
 
 ## 3. Ablauf einer Debug-Sitzung
 
@@ -168,6 +168,7 @@ Start: Debug-Panel (`debugger: start`, Strg+Shift+D bzw. F4) → „Renode: debu
 | Prüfung | Inhalt |
 |---|---|
 | debug server starts | `debug-server.sh start GPIO_Toggle` meldet „Renode ready“ |
+| firmware does not run before a debugger connects | nach dem Start ohne Debugger bleibt der Zähler `ExecutedInstructions` bei 0 |
 | gdb stops at main() with source line | `target remote :3333`, `tbreak main`, `continue`: Stopp in `main () at …/main.c` |
 | gdb can step | `next` liefert die nächste Quelltextzeile |
 | (Pin-Viewer) | siehe [pinview.md](pinview.md) |
