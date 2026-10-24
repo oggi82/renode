@@ -141,6 +141,37 @@ flowchart TD
     J -- ja --> K[postDebugTask: renode: stop]
 ```
 
+## 5a. Start-up-Code vor `main()` debuggen
+
+Nach dem Verbinden steht die CPU **am Reset-Vektor** (`Reset_Handler`, 0x08000200), noch bevor eine Instruktion ausgeführt wurde. Der Weg bis `main()` (Start-up-Code in Assembler, `SystemInit`, `SystemCoreClockSetup`, `__libc_init_array`, …) lässt sich also von Anfang an durchsteppen. Nicht `continue` geben, und nicht `tbreak main` setzen.
+
+- **VS Code:** Konfiguration **„Renode: debug <Projekt> (start-up code)“** (von `setup-ide.sh` mitgeneriert). Sie hält am Reset-Handler an (`stopAtEntry: false`, `launchCompleteCommand: None`). Das Disassembly öffnet man mit „Open Disassembly View“ (Befehlspalette) oder dem Kontextmenü im Call-Stack; Einzelschritte auf Instruktionsebene gehen dort mit dem Schaltknopf „Step Instruction“ (Befehlspalette: „Debug: Step Into Instruction“ im Disassembly-Fenster). In der Debug-Konsole funktionieren GDB-Befehle mit dem Präfix `-exec`, z. B. `-exec stepi`, `-exec x/8i $pc`, `-exec info registers`.
+- **Zed:** Szenario **„Renode: debug <Projekt> (start-up code)“** (`stopOnEntry: true`).
+- **GDB direkt:**
+
+```bash
+scripts/xmc4500/debug-server.sh start <Projekt>
+arm-none-eabi-gdb <ELF>
+(gdb) target remote :3333
+(gdb) x/8i $pc                  # Disassembly ab dem Reset-Handler
+(gdb) stepi                     # eine Instruktion (nexti: ohne in Aufrufe hinein)
+(gdb) info registers pc sp lr
+(gdb) set disassemble-next-line on       # zeigt nach jedem Schritt die nächste Instruktion
+(gdb) layout asm                         # Textoberfläche mit Disassembly (TUI)
+(gdb) break SystemInit                   # Funktion des Start-up-Codes ansteuern
+(gdb) continue
+(gdb) tbreak main
+(gdb) continue                           # weiter bis main()
+```
+
+Hilfreiche Haltepunkte im Start-up-Code (Namen aus `arm-none-eabi-nm -n <ELF>`): `Reset_Handler` (0x08000200, springt zu seiner Initialisierung), `SystemInit`, `SystemCoreClockSetup`, `__libc_init_array`, `main`.
+
+Hinweise:
+
+- Die XMC-Lib-Dateien (`system_XMC4500.c`) liegen im Projekt unter `mtb_shared/.../Source/`; GDB zeigt dort Quelltext an. Das Start-up-Assembler (`Reset_Handler`) hat keine Debug-Zeilen, deshalb erscheint er nur als Disassembly.
+- Zugriffe auf noch nicht modellierte Peripherie in der Start-up-Phase stehen im Renode-Log (`output/xmc4500-debug/renode.log`) als `non existing peripheral` oder `Unhandled`.
+- Beim Schritt über Instruktionen läuft die Emulationszeit nur beim Fortsetzen; Timer und Takt (SCU) verhalten sich also wie auf dem Chip nur während `continue`/Schritten.
+
 ## 6. Zed einrichten
 
 Zed hat einen eingebauten Debugger. Für ARM-Ziele braucht der **GDB-Adapter** ein GDB ab Version 14 mit DAP-Unterstützung (`gdb -i dap`) **und** ARM-Support. Die in `/opt/Tools/mtb-gcc-arm-eabi` mitgelieferte `arm-none-eabi-gdb` ist dafür **nicht** geeignet (ohne Python/DAP gebaut). Installieren:

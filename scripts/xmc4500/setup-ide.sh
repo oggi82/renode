@@ -90,6 +90,26 @@ EOF
             "setupCommands": [
                 { "description": "pretty printing", "text": "-enable-pretty-printing", "ignoreFailures": true }
             ]
+        },
+        {
+            // stays at the reset vector (Reset_Handler) instead of running to main(): debug the start-up code
+            "name": "Renode: debug $e (start-up code)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "\${workspaceFolder}/$rel",
+            "cwd": "\${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "$GDB",
+            "miDebuggerServerAddress": "localhost:3333",
+            "stopAtEntry": false,
+            "launchCompleteCommand": "None",
+            "externalConsole": false,
+            "preLaunchTask": "renode: start",
+            "postDebugTask": "renode: stop",
+            "setupCommands": [
+                { "description": "pretty printing", "text": "-enable-pretty-printing", "ignoreFailures": true },
+                { "description": "show the next instruction after every step", "text": "-interpreter-exec console \"set disassemble-next-line on\"", "ignoreFailures": true }
+            ]
         }
     ]
 }
@@ -116,6 +136,15 @@ EOF
     "target": "localhost:3333",
     "build": "renode: start",
     "stopOnEntry": false
+  },
+  {
+    "label": "Renode: debug $e (start-up code)",
+    "adapter": "GDB",
+    "request": "attach",
+    "program": "\$ZED_WORKTREE_ROOT/$rel",
+    "target": "localhost:3333",
+    "build": "renode: start",
+    "stopOnEntry": true
   }
 ]
 EOF
