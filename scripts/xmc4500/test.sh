@@ -10,8 +10,9 @@ case "${1:-}" in
     ""|-h|--help) sed -n '2,6p' "$0"; exit 2 ;;
     debug) exec "$XMC_ROOT/scripts/xmc4500/test-debug.sh" ;;
     list) ls tests/platforms/xmc4500/*.robot 2>/dev/null | xargs -n1 basename | sed 's/\.robot$//'; exit 0 ;;
-    all)  shift; exec ./renode-test tests/platforms/xmc4500/*.robot "$@" ;;
+    all)  shift; [ -n "$XMC_EXAMPLES_DIR" ] || { echo "XMC_EXAMPLES_DIR is not set (export it or put it into scripts/xmc4500/local.env)" >&2; exit 2; }; exec ./renode-test tests/platforms/xmc4500/*.robot "$@" ;;
 esac
+[ -n "$XMC_EXAMPLES_DIR" ] || { echo "XMC_EXAMPLES_DIR is not set: the tests build the examples by name (export it or put it into scripts/xmc4500/local.env)" >&2; exit 2; }
 comp="$1"; shift
 file="tests/platforms/xmc4500/$comp.robot"
 [ -f "$file" ] || { echo "no such test: $file" >&2; exit 2; }

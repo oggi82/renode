@@ -4,8 +4,11 @@
 #   2. arm-none-eabi-gdb connects, stops at main() in main.c and steps
 #   3. pinview.py reports P1.0/P1.1 as outputs, sees the LED toggle, drives P1.14 and answers start/pause/reset
 # usage: test-debug.sh      (exit code 0 = ok)
+# The GPIO_Toggle project is taken from XMC_DEBUG_TEST_PROJECT (directory) or, by name, from XMC_EXAMPLES_DIR.
 source "$(dirname "$0")/env.sh"
+project="${XMC_DEBUG_TEST_PROJECT:-GPIO_Toggle}"   # a GPIO_Toggle project: path or name below XMC_EXAMPLES_DIR
 GDB="${XMC_GDB:-$(command -v arm-none-eabi-gdb || ls /opt/Tools/mtb-gcc-arm-eabi/*/gcc/bin/arm-none-eabi-gdb 2>/dev/null | head -n 1)}"
+xmc_project_dir "$project" > /dev/null || { echo "SKIP: GPIO_Toggle project not found, set XMC_EXAMPLES_DIR or XMC_DEBUG_TEST_PROJECT"; exit 0; }
 [ -x "$GDB" ] || { echo "SKIP: no arm-none-eabi-gdb (set XMC_GDB)"; exit 0; }
 server="$XMC_ROOT/scripts/xmc4500/debug-server.sh"
 work="$(mktemp -d)"; fail=0; view=""
@@ -14,9 +17,9 @@ trap cleanup EXIT
 check() { if eval "$2"; then echo "ok   - $1"; else echo "FAIL - $1"; fail=1; fi; }
 
 # --- GDB ---
-"$server" start GPIO_Toggle > "$work/server.log" 2>&1
+"$server" start "$project" > "$work/server.log" 2>&1
 check "debug server starts" "grep -q 'Renode ready' $work/server.log"
-elf="$(xmc_elf_of GPIO_Toggle)"
+elf="$(xmc_elf_of "$project")"
 count() { python3 -c "
 import xmlrpc.client as x
 print(int(x.ServerProxy('http://localhost:1234/').run_keyword('ExecuteCommand',['sysbus.cpu ExecutedInstructions'])['return'].strip(),16))"; }
@@ -28,7 +31,7 @@ check "gdb stops at main() with source line" "grep -q 'Temporary breakpoint 1, m
 check "gdb can step" "tail -n 3 $work/gdb.log | grep -Eq '^[0-9]+[[:space:]]'"
 
 # --- pin view ---
-"$server" start GPIO_Toggle --run > "$work/server.log" 2>&1
+"$server" start "$project" --run > "$work/server.log" 2>&1
 "$XMC_ROOT/scripts/xmc4500/pinview.py" --http 18080 > "$work/view.log" 2>&1 & view=$!
 sleep 3
 p1() { curl -s localhost:18080/state | python3 -c "import json,sys; d=json.load(sys.stdin); p=[x for x in d['ports'] if x['port']==1][0]; print($1)"; }
