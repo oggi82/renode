@@ -1,7 +1,7 @@
 #!/bin/bash
-# usage: setup-ide.sh <Example>... | all
+# usage: setup-ide.sh <project-dir|Example>... | all
 # Writes the editor configuration that starts a Renode debug session from the editor into the example
-# project(s) below $XMC_EXAMPLES_DIR (default ~/mtw):
+# project(s) (path of the project directory, or a name below $XMC_EXAMPLES_DIR):
 #   .vscode/launch.json, tasks.json   VS Code (C/C++ extension "cppdbg" + arm-none-eabi-gdb)       F5 = build, start Renode, debug
 #   .zed/debug.json, tasks.json, settings.json   Zed (built-in GDB debug adapter, needs gdb-multiarch)
 # The files contain absolute paths of this checkout and of the ARM GDB, so they are generated, not versioned.
@@ -11,8 +11,7 @@ source "$(dirname "$0")/env.sh"
 [ $# -ge 1 ] || { sed -n '2,10p' "$0" | sed 's/^# \?//'; exit 2; }
 examples=("$@")
 if [ "$1" = all ]; then
-    examples=()
-    for d in "$XMC_EXAMPLES_DIR"/*/; do [ -f "$d/Makefile" ] && examples+=("$(basename "$d")"); done
+    mapfile -t examples < <(xmc_examples_list) || exit 1
 fi
 
 GDB="${XMC_GDB:-$(command -v arm-none-eabi-gdb || ls /opt/Tools/mtb-gcc-arm-eabi/*/gcc/bin/arm-none-eabi-gdb 2>/dev/null | tail -n 1)}"
@@ -22,10 +21,10 @@ SERVER="$XMC_ROOT/scripts/xmc4500/debug-server.sh"
 PINVIEW="$XMC_ROOT/scripts/xmc4500/pinview.py"
 
 for e in "${examples[@]}"; do
-    dir="$XMC_EXAMPLES_DIR/$e"
-    [ -f "$dir/Makefile" ] || { echo "$e: no such example" >&2; continue; }
-    elf="$(xmc_elf_of "$e")"
-    [ -n "$elf" ] || { "$XMC_ROOT/scripts/xmc4500/build-example.sh" "$e" > /dev/null; elf="$(xmc_elf_of "$e")"; }
+    dir="$(xmc_project_dir "$e")" || continue
+    e="$(basename "$dir")"
+    elf="$(xmc_elf_of "$dir")"
+    [ -n "$elf" ] || { "$XMC_ROOT/scripts/xmc4500/build-example.sh" "$dir" > /dev/null; elf="$(xmc_elf_of "$dir")"; }
     [ -n "$elf" ] || { echo "$e: no ELF, build failed" >&2; continue; }
     rel="${elf#"$dir"/}"
     mkdir -p "$dir/.vscode" "$dir/.zed"

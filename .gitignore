@@ -29,3 +29,5 @@ perf.script
 
 # file generated when building with --ui flag
 /index.html
+# XMC4500 helper scripts: local settings
+scripts/xmc4500/local.env

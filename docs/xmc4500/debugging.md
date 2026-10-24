@@ -82,12 +82,12 @@ sequenceDiagram
 ## 4. Schritt für Schritt: manuell (ohne Editor)
 
 ```bash
-# 1. Beispiel bauen und Renode starten (CPU wartet auf den Debugger)
-scripts/xmc4500/debug-server.sh start GPIO_Toggle
+# 1. Projekt bauen und Renode starten (CPU wartet auf den Debugger)
+scripts/xmc4500/debug-server.sh start ~/pfad/zu/GPIO_Toggle     # Projektverzeichnis (oder Name, wenn XMC_EXAMPLES_DIR gesetzt ist)
 
 # 2. Debugger verbinden
 /opt/Tools/mtb-gcc-arm-eabi/14.2.1/gcc/bin/arm-none-eabi-gdb \
-    ~/mtw/GPIO_Toggle/build/APP_KIT_XMC45_RELAX_V1/Debug/mtb-example-xmc-gpio-toggle.elf
+    ~/pfad/zu/GPIO_Toggle/build/APP_KIT_XMC45_RELAX_V1/Debug/mtb-example-xmc-gpio-toggle.elf
 (gdb) target remote :3333
 (gdb) tbreak main
 (gdb) continue
@@ -104,7 +104,7 @@ Weitere Aufrufe: `debug-server.sh status`, `debug-server.sh start <Example|ELF> 
 
 Hinweise:
 
-- Der ELF wird aus `~/mtw/<Example>/build/APP_KIT_XMC45_RELAX_V1/Debug/` genommen und mit Debug-Informationen (`-g`) gebaut; die Quelltextzeilen stimmen mit `~/mtw/<Example>` überein.
+- Der ELF wird aus `<Projekt>/build/APP_KIT_XMC45_RELAX_V1/Debug/` genommen und mit Debug-Informationen (`-g`) gebaut; die Quelltextzeilen stimmen mit dem Projektverzeichnis überein.
 - Breakpoints im Flash sind Software-Breakpoints (Renode setzt sie im Übersetzer). Die Anzahl ist nicht auf 6 Hardware-Comparatoren begrenzt.
 - Wird der Debugger getrennt, läuft die Emulation weiter. Zum Anhalten im Pin-Viewer „Pause“ drücken oder `debug-server.sh stop`.
 
@@ -113,8 +113,8 @@ Hinweise:
 Voraussetzung: Erweiterung **C/C++** (`ms-vscode.cpptools`).
 
 ```bash
-scripts/xmc4500/setup-ide.sh GPIO_Toggle        # oder: all
-code ~/mtw/GPIO_Toggle
+scripts/xmc4500/setup-ide.sh ~/pfad/zu/GPIO_Toggle   # Projektverzeichnis oder Name; `all` = alle in XMC_EXAMPLES_DIR
+code ~/pfad/zu/GPIO_Toggle
 ```
 
 Das Skript schreibt in das Beispielprojekt:
@@ -147,8 +147,8 @@ Zed hat einen eingebauten Debugger. Für ARM-Ziele braucht der **GDB-Adapter** e
 
 ```bash
 sudo apt install gdb-multiarch        # Ubuntu >= 24.04 liefert GDB 15/16 mit DAP
-scripts/xmc4500/setup-ide.sh GPIO_Toggle
-zed ~/mtw/GPIO_Toggle
+scripts/xmc4500/setup-ide.sh ~/pfad/zu/GPIO_Toggle
+zed ~/pfad/zu/GPIO_Toggle
 ```
 
 | Datei | Inhalt |

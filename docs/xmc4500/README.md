@@ -39,7 +39,7 @@ Dateien:
 | Robot-Tests | `tests/platforms/xmc4500/<komponente>.robot`, Ressource `xmc4500.resource` |
 | Hilfsskripte | `scripts/xmc4500/*.sh` |
 | Doku | `docs/xmc4500/` |
-| Beispiel-Firmware (extern) | `~/mtw/<Example>` (`XMC_EXAMPLES_DIR`) |
+| Beispiel-Firmware (extern) | Projektverzeichnis mit `Makefile`; Pfad angeben oder `XMC_EXAMPLES_DIR` setzen (kein Standardwert) |
 | Handbücher (extern) | `~/mtw/docs/` (Reference Manual, Kit-Beschreibung) |
 
 ## Komponenten
@@ -162,7 +162,19 @@ scripts/xmc4500/test.sh debug               # GDB- und Pin-Viewer-Test
 ```
 
 Voraussetzungen: gebautes Renode (`./build.sh --net`), Python-venv `~/.venvs/renode-xmc` (Robot Framework, psutil, …; Pfad per `XMC_VENV` änderbar),
-Beispiele in `~/mtw` (Pfad per `XMC_EXAMPLES_DIR` änderbar), `arm-none-eabi-gcc` und `make`.
+Beispielprojekte, `arm-none-eabi-gcc` und `make`.
+
+**Wo liegen die Projekte?** Es gibt keinen festen Standardpfad. Alle Skripte nehmen entweder den **Pfad eines Projektverzeichnisses** (das mit dem `Makefile`) oder einen **Namen** relativ zu `XMC_EXAMPLES_DIR`:
+
+```bash
+scripts/xmc4500/build-example.sh ~/work/mein-xmc-projekt          # Pfad: keine Konfiguration nötig
+scripts/xmc4500/debug-server.sh start /pfad/zum/projekt
+export XMC_EXAMPLES_DIR=$HOME/mtw                                  # Verzeichnis, das viele Projekte enthält
+scripts/xmc4500/build-example.sh GPIO_Toggle                      # Name
+scripts/xmc4500/build-example.sh all                              # alle Projekte darin
+```
+
+`XMC_EXAMPLES_DIR` ist nötig für Namen, für `all` und für die Robot-Tests (sie bauen die Beispiele per Namen; ein Pfad geht dort auch). Damit man es nicht jedes Mal setzen muss, kann man es in `scripts/xmc4500/local.env` ablegen (wird von `env.sh` gelesen, nicht versioniert): `export XMC_EXAMPLES_DIR=$HOME/mtw`. Der Test `test.sh debug` nimmt sein GPIO_Toggle-Projekt aus `XMC_DEBUG_TEST_PROJECT` (Pfad) oder aus `XMC_EXAMPLES_DIR`.
 
 ## Konventionen (für Entwickler und Agents)
 
