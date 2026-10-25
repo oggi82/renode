@@ -7,7 +7,7 @@ Lies zuerst: `docs/xmc4500/README.md` (Ablauf, Konventionen, Testaufbau), `docs/
 ## Arbeitsverzeichnis und Regeln
 
 - Arbeite **ausschließlich** in deinem Workspace `/home/oggi/src/renode-xmc-<slug>` (Branch `xmc4500-<slug>` im Repo **und** im Submodul `src/Infrastructure`). Das Hauptverzeichnis `/home/oggi/src/renode` fasst du nicht an.
-- Skripte immer aus deinem Workspace aufrufen (`scripts/xmc4500/...`, `./build.sh --net --skip-fetch`, `./renode`); sie ermitteln den Root selbst.
+- Skripte immer aus deinem Workspace aufrufen (`scripts/xmc4500/...`, `./build.sh --skip-fetch`, `./renode`); sie ermitteln den Root selbst.
 - **Nicht ändern**: `~/mtw` (Beispiele, Handbücher), Dateien anderer Komponenten, `tests/tests.yaml`. Gemeinsame Dateien (`platforms/cpus/xmc4500.repl`, `Infrastructure.csproj`) nur **additiv** (eigener Block, kurze Kommentarzeile, nichts umformatieren).
 - Commits: klein und thematisch, Submodul zuerst, dann Hauptrepo; englische Messages im Stil der vorhandenen, Zeile am Ende: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Gezielt `git add <Pfade>`, kein `-A`. **Kein Push.**
 - Builds seriell halten (nicht mehrere `build.sh` gleichzeitig in deinem Workspace); Ausgabe in eine Datei umleiten und mit `grep -E " error |Error\(s\)"` auswerten.
