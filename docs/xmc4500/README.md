@@ -91,7 +91,7 @@ flowchart TD
     E -- ja --> F["Register im Reference Manual nachschlagen<br/>(~/mtw/docs, pdftotext)"]
     F --> G["C#-Peripheral erweitern<br/>(Registers.X.Define ...)"]
     G --> H["In .repl einhängen,<br/>IRQ-Leitungen verdrahten"]
-    H --> I["Bauen:<br/>./build.sh --net --skip-fetch"]
+    H --> I["Bauen:<br/>./build.sh --skip-fetch"]
     I --> D
     E -- nein --> J{"Firmware tut,<br/>was sie soll?<br/>(UART-Ausgabe, LED, ...)"}
     J -- nein --> C
@@ -110,7 +110,7 @@ flowchart TD
 5. **Register nachschlagen**: PDFs liegen in `~/mtw/docs`. Mit `pdftotext -layout infineon-xmc4500-rm-v1.6-2016-um-en.pdf rm.txt` durchsuchbar machen, dann `grep -n "Register Name" rm.txt`.
 6. **Peripheral schreiben** (C#, Submodul `src/Infrastructure`): siehe Skill `.claude/skills/renode-add-mcu/SKILL.md`, Abschnitt "Writing peripherals". Neue Datei **in `Infrastructure.csproj` eintragen**.
 7. **In die `.repl` einhängen** (`platforms/cpus/xmc4500.repl`), Interrupt-Leitungen mit `-> nvic@<irq>` verdrahten. IRQ-Nummern stehen im Reference Manual (Interrupt Node Assignment).
-8. **Bauen**: `./build.sh --net --skip-fetch` (inkrementell ca. 1 Minute). Bei Fehlern `grep -E " error |Error\(s\)"`.
+8. **Bauen**: `./build.sh --skip-fetch` (inkrementell ca. 1 Minute; die Option `--net` gibt es nicht mehr, .NET ist der Standard). Nach einem Sync mit Upstream vorher `git submodule update --init lib/Migrant lib/bc-csharp` ausführen (mit `--skip-fetch` aktualisiert das Build-Skript die Submodule nicht; veraltete Stände führen zu Fehlern in Upstream-Code). Bei Fehlern `grep -E " error |Error\(s\)"`.
 9. **Zustand beobachten**: Im Monitor (`./renode --console`) mit `sysbus ReadDoubleWord 0x…`, `sysbus.port1.led1 State`, `sysbus.cpu PC`, jeweils zwischen `emulation RunFor '0.1'`.
 10. **Test schreiben und starten**: siehe unten.
 
@@ -161,7 +161,7 @@ scripts/xmc4500/test.sh list                # welche Komponenten haben einen Tes
 scripts/xmc4500/test.sh debug               # GDB- und Pin-Viewer-Test
 ```
 
-Voraussetzungen: gebautes Renode (`./build.sh --net`), Python-venv `~/.venvs/renode-xmc` (Robot Framework, psutil, …; Pfad per `XMC_VENV` änderbar),
+Voraussetzungen: gebautes Renode (`./build.sh`), Python-venv `~/.venvs/renode-xmc` (Robot Framework, psutil, …; Pfad per `XMC_VENV` änderbar),
 Beispielprojekte, `arm-none-eabi-gcc` und `make`.
 
 **Wo liegen die Projekte?** Es gibt keinen festen Standardpfad. Alle Skripte nehmen entweder den **Pfad eines Projektverzeichnisses** (das mit dem `Makefile`) oder einen **Namen** relativ zu `XMC_EXAMPLES_DIR`:

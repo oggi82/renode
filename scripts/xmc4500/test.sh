@@ -3,7 +3,7 @@
 #        test.sh all                                  run every tests/platforms/xmc4500/*.robot
 #        test.sh debug                                GDB + pin view integration test (test-debug.sh)
 #        test.sh list                                 list components that have a test
-# Needs a built Renode (./build.sh --net) and the python venv from env.sh.
+# Needs a built Renode (./build.sh) and the python venv from env.sh.
 source "$(dirname "$0")/env.sh"
 cd "$XMC_ROOT"
 case "${1:-}" in
