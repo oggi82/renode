@@ -3,26 +3,26 @@ Library                       OperatingSystem
 Library                       Process
 
 *** Variables ***
-# Directory with the Infineon example projects, set by the XMC_EXAMPLES_DIR environment variable (no default;
-# scripts/xmc4500/test.sh takes it from scripts/xmc4500/local.env as well)
+# Directory of the firmware sources (the CMake project with build.sh), set by the XMC_EXAMPLES_DIR environment
+# variable (no default; scripts/xmc4500/test.sh takes it from scripts/xmc4500/local.env as well).
+# The firmware build directory is XMC_BUILD_DIR (default: $XMC_EXAMPLES_DIR/build).
 ${XMC_EXAMPLES_DIR}           %{XMC_EXAMPLES_DIR=}
-${XMC_TARGET}                 APP_KIT_XMC45_RELAX_V1
 ${XMC_RESC}                   scripts/single-node/xmc4500_relax_lite_kit.resc
 ${XMC_UART}                   sysbus.usic0ch0
 
 *** Keywords ***
 Build Example
-    [Documentation]           Builds the example (a name below XMC_EXAMPLES_DIR or the path of a project directory) with 'make all' and returns the path of the resulting ELF.
+    [Documentation]           Builds the firmware target with ./build.sh <target> in XMC_EXAMPLES_DIR and returns the path of its ELF. An ELF path given instead of a target is returned as it is.
     [Arguments]               ${example}
-    ${is_path}=               Run Keyword And Return Status  File Should Exist  ${example}/Makefile
-    Run Keyword If            not ${is_path}  Should Not Be Empty  ${XMC_EXAMPLES_DIR}  msg=Set XMC_EXAMPLES_DIR to the directory with the example projects
-    ${dir}=                   Set Variable If  ${is_path}  ${example}  ${XMC_EXAMPLES_DIR}/${example}
-    Directory Should Exist    ${dir}  msg=Example ${example} not found in ${XMC_EXAMPLES_DIR}
-    ${result}=                Run Process  make  all  -j8  cwd=${dir}
+    ${is_elf}=                Run Keyword And Return Status  File Should Exist  ${example}
+    Return From Keyword If    ${is_elf}  ${example}
+    Should Not Be Empty       ${XMC_EXAMPLES_DIR}  msg=Set XMC_EXAMPLES_DIR to the directory with the firmware sources (build.sh)
+    ${build_dir}=             Get Environment Variable  XMC_BUILD_DIR  default=${XMC_EXAMPLES_DIR}/build
+    ${result}=                Run Process  ${XMC_EXAMPLES_DIR}/build.sh  ${example}  env:BUILD_DIR=${build_dir}  cwd=${XMC_EXAMPLES_DIR}
     Should Be Equal As Integers  ${result.rc}  0  msg=Building ${example} failed:\n${result.stdout}\n${result.stderr}
-    @{elfs}=                  List Files In Directory  ${dir}/build/${XMC_TARGET}/Debug  pattern=*.elf  absolute=True
-    Should Not Be Empty       ${elfs}  msg=No ELF produced by ${example}
-    [Return]                  ${elfs}[0]
+    ${elf}=                   Set Variable  ${build_dir}/firmware/${example}.elf
+    File Should Exist         ${elf}  msg=No ELF produced by ${example}
+    [Return]                  ${elf}
 
 Create XMC4500 Machine
     [Documentation]           Builds the example, creates the Relax Lite Kit machine and loads the example ELF.

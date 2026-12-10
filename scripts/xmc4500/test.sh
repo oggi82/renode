@@ -11,8 +11,9 @@ case "${1:-}" in
     debug) exec "$XMC_ROOT/scripts/xmc4500/test-debug.sh" ;;
     list) ls tests/platforms/xmc4500/*.robot 2>/dev/null | xargs -n1 basename | sed 's/\.robot$//'; exit 0 ;;
     all)  shift; [ -n "$XMC_EXAMPLES_DIR" ] || { echo "XMC_EXAMPLES_DIR is not set (export it or put it into scripts/xmc4500/local.env)" >&2; exit 2; }; exec ./renode-test tests/platforms/xmc4500/*.robot "$@" ;;
+    # (the robot keywords build firmwares with $XMC_EXAMPLES_DIR/build.sh <target>)
 esac
-[ -n "$XMC_EXAMPLES_DIR" ] || { echo "XMC_EXAMPLES_DIR is not set: the tests build the examples by name (export it or put it into scripts/xmc4500/local.env)" >&2; exit 2; }
+[ -n "$XMC_EXAMPLES_DIR" ] || { echo "XMC_EXAMPLES_DIR is not set: the tests build the firmwares with ./build.sh <target> (export it or put it into scripts/xmc4500/local.env)" >&2; exit 2; }
 comp="$1"; shift
 file="tests/platforms/xmc4500/$comp.robot"
 [ -f "$file" ] || { echo "no such test: $file" >&2; exit 2; }
