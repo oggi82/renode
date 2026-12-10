@@ -4,11 +4,12 @@
 #   2. arm-none-eabi-gdb connects, stops at main() in main.c and steps
 #   3. pinview.py reports P1.0/P1.1 as outputs, sees the LED toggle, drives P1.14 and answers start/pause/reset
 # usage: test-debug.sh      (exit code 0 = ok)
-# The GPIO_Toggle project is taken from XMC_DEBUG_TEST_PROJECT (directory) or, by name, from XMC_EXAMPLES_DIR.
+# The firmware is the target XMC_DEBUG_TEST_TARGET (default GPIO_Toggle), built with ./build.sh from XMC_EXAMPLES_DIR.
 source "$(dirname "$0")/env.sh"
-project="${XMC_DEBUG_TEST_PROJECT:-GPIO_Toggle}"   # a GPIO_Toggle project: path or name below XMC_EXAMPLES_DIR
+project="${XMC_DEBUG_TEST_TARGET:-GPIO_Toggle}"
 GDB="${XMC_GDB:-$(command -v arm-none-eabi-gdb || ls /opt/Tools/mtb-gcc-arm-eabi/*/gcc/bin/arm-none-eabi-gdb 2>/dev/null | head -n 1)}"
-xmc_project_dir "$project" > /dev/null || { echo "SKIP: GPIO_Toggle project not found, set XMC_EXAMPLES_DIR or XMC_DEBUG_TEST_PROJECT"; exit 0; }
+[ -n "$XMC_EXAMPLES_DIR" ] || { echo "SKIP: no firmware sources, set XMC_EXAMPLES_DIR"; exit 0; }
+xmc_targets | grep -qx "$project" || { echo "SKIP: target $project not found in $XMC_EXAMPLES_DIR"; exit 0; }
 [ -x "$GDB" ] || { echo "SKIP: no arm-none-eabi-gdb (set XMC_GDB)"; exit 0; }
 server="$XMC_ROOT/scripts/xmc4500/debug-server.sh"
 work="$(mktemp -d)"; fail=0; view=""

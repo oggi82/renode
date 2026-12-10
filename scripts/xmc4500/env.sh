@@ -1,47 +1,58 @@
 #!/bin/bash
 # Common environment for the XMC4500 helper scripts. Source it, do not execute it.
-#   XMC_EXAMPLES_DIR  optional: directory that contains the Infineon example projects. Only needed to refer to
-#                     a project by its bare name (e.g. "GPIO_Toggle"), for "all" and for the robot tests.
-#                     There is no default. Every script also accepts the path of a project directory (the one
-#                     with the Makefile), e.g. ./build-example.sh ~/work/my-xmc-project
+#   XMC_EXAMPLES_DIR  directory of the Infineon example firmwares (the CMake project with its build.sh).
+#                     Needed to build a firmware by its target name (e.g. "GPIO_Toggle"), for "all"
+#                     and for the robot tests. There is no default.
+#   XMC_BUILD_DIR     optional: build directory of the firmwares (default: $XMC_EXAMPLES_DIR/build).
+#                     The ELF of target <t> is $XMC_BUILD_DIR/firmware/<t>.elf
 #   XMC_VENV          python venv with robotframework & co. (default: ~/.venvs/renode-xmc)
-# Settings can be kept in scripts/xmc4500/local.env (not versioned), e.g.  export XMC_EXAMPLES_DIR=$HOME/mtw
+# Everywhere a firmware is expected, an ELF path can be given instead of a target name.
+# Settings can be kept in scripts/xmc4500/local.env (not versioned), e.g.  export XMC_EXAMPLES_DIR=$HOME/xmc4500_samples
 XMC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export XMC_ROOT
 [ -f "$XMC_ROOT/scripts/xmc4500/local.env" ] && source "$XMC_ROOT/scripts/xmc4500/local.env"
 [ -n "$XMC_EXAMPLES_DIR" ] && export XMC_EXAMPLES_DIR
+[ -n "$XMC_BUILD_DIR" ] && export XMC_BUILD_DIR
 export XMC_VENV="${XMC_VENV:-$HOME/.venvs/renode-xmc}"
-export XMC_TARGET="${XMC_TARGET:-APP_KIT_XMC45_RELAX_V1}"
 export PATH="$XMC_VENV/bin:$PATH"
 
-# xmc_project_dir <path|name>: prints the absolute project directory (the one with the Makefile).
-# A directory with a Makefile is taken as it is; otherwise the argument is a name below XMC_EXAMPLES_DIR.
-xmc_project_dir() {
-    local arg="$1"
-    if [ -f "$arg/Makefile" ]; then
-        (cd "$arg" && pwd)
-    elif [ -n "$XMC_EXAMPLES_DIR" ] && [ -f "$XMC_EXAMPLES_DIR/$arg/Makefile" ]; then
-        (cd "$XMC_EXAMPLES_DIR/$arg" && pwd)
+# xmc_targets: names of all firmware targets (./build.sh list)
+xmc_targets() {
+    [ -n "$XMC_EXAMPLES_DIR" ] || { echo "listing targets needs XMC_EXAMPLES_DIR" >&2; return 1; }
+    "$XMC_EXAMPLES_DIR/build.sh" list
+}
+
+# xmc_build <target|all>: builds with ./build.sh, prints the ELF of each target. Build output goes to
+# $XMC_BUILD_DIR/<target>.build.log, which is shown when the build fails.
+xmc_build() {
+    [ -n "$XMC_EXAMPLES_DIR" ] || { echo "building needs XMC_EXAMPLES_DIR (the directory with build.sh)" >&2; return 1; }
+    local build_dir="${XMC_BUILD_DIR:-$XMC_EXAMPLES_DIR/build}" log
+    mkdir -p "$build_dir"
+    log="$build_dir/$1.build.log"
+    if BUILD_DIR="$build_dir" "$XMC_EXAMPLES_DIR/build.sh" "$1" > "$log" 2>&1; then
+        echo "$1: $(xmc_elf_of "$1")"
     else
-        if [ -z "$XMC_EXAMPLES_DIR" ]; then
-            echo "'$arg' is not a project directory (no Makefile); to use project names set XMC_EXAMPLES_DIR" >&2
-        else
-            echo "no project '$arg' (neither a directory with a Makefile nor in $XMC_EXAMPLES_DIR)" >&2
-        fi
+        echo "$1: BUILD FAILED, see $log" >&2; tail -n 20 "$log" >&2
         return 1
     fi
 }
 
-# xmc_examples_list: names of all projects below XMC_EXAMPLES_DIR
-xmc_examples_list() {
-    [ -n "$XMC_EXAMPLES_DIR" ] || { echo "'all' needs XMC_EXAMPLES_DIR" >&2; return 1; }
-    local d
-    for d in "$XMC_EXAMPLES_DIR"/*/; do [ -f "$d/Makefile" ] && basename "$d"; done
+# xmc_elf_of <target>: path of the ELF that ./build.sh <target> produces
+xmc_elf_of() {
+    local build_dir="${XMC_BUILD_DIR:-$XMC_EXAMPLES_DIR/build}"
+    echo "$build_dir/firmware/$1.elf"
 }
 
-# xmc_elf_of <path|name>: path of the ELF a (built) project produces
-xmc_elf_of() {
-    local dir
-    dir="$(xmc_project_dir "$1" 2>/dev/null)" || return 1
-    ls "$dir/build/$XMC_TARGET/Debug"/*.elf 2>/dev/null | head -n 1
+# xmc_elf_for <target|elf>: prints the absolute path of an ELF. An existing file is taken as it is,
+# anything else is a target name: it is built first (./build.sh <target>).
+xmc_elf_for() {
+    local arg="$1" elf
+    if [ -f "$arg" ]; then
+        elf="$(readlink -f "$arg")"
+    else
+        xmc_build "$arg" > /dev/null || return 1
+        elf="$(readlink -f "$(xmc_elf_of "$arg")")"
+    fi
+    [ -f "$elf" ] || { echo "no ELF for '$arg'" >&2; return 1; }
+    echo "$elf"
 }

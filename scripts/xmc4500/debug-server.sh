@@ -1,8 +1,8 @@
 #!/bin/bash
-# usage: debug-server.sh start <project-dir|Example|path/to.elf> [--run]     start Renode in the background (detached)
+# usage: debug-server.sh start <target|path/to.elf> [--run]     start Renode in the background (detached)
 #        debug-server.sh stop                                    stop it again
 #        debug-server.sh status
-# A project is a directory with a Makefile (built with make all) or, if XMC_EXAMPLES_DIR is set, its name.
+# A target is built with ./build.sh <target> from XMC_EXAMPLES_DIR first; an ELF path is used as it is.
 # Starts the XMC4500 Relax Lite Kit with the given ELF. Renode serves
 #   GDB on  localhost:$XMC_GDB_PORT      (default 3333)  -> arm-none-eabi-gdb, VS Code, Zed
 #   robot remote server (XML-RPC, runs monitor commands) on localhost:$XMC_MONITOR_PORT (default 1234) -> pinview.py
@@ -44,13 +44,8 @@ start) shift ;;
 esac
 
 target="$1"; run="$2"
-[ -n "$target" ] || { echo "usage: $0 start <project-dir|Example|elf> [--run]" >&2; exit 2; }
-elf="$target"
-if [ ! -f "$elf" ]; then
-    "$XMC_ROOT/scripts/xmc4500/build-example.sh" "$target" > /dev/null || exit 1
-    elf="$(xmc_elf_of "$target")"
-fi
-[ -f "$elf" ] || { echo "ELF not found: $target" >&2; exit 1; }
+[ -n "$target" ] || { echo "usage: $0 start <target|elf> [--run]" >&2; exit 2; }
+elf="$(xmc_elf_for "$target")" || exit 1
 
 stop > /dev/null
 for p in "$GDB_PORT" "$MON_PORT"; do

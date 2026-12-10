@@ -3,7 +3,9 @@ Resource                      ${CURDIR}/xmc4500.resource
 
 *** Keywords ***
 Read Symbol Word
-    [Arguments]               ${address}
+    [Documentation]           Reads the 32-bit variable with the given name from the loaded ELF (addresses change with every build).
+    [Arguments]               ${symbol}
+    ${address}=               Execute Command  sysbus GetSymbolAddress "${symbol}"
     ${value}=                 Execute Command  sysbus ReadDoubleWord ${address}
     ${number}=                Evaluate  int($value.strip(), 16)
     [Return]                  ${number}
@@ -19,13 +21,13 @@ Should Run FreeRTOS Tick At 1 kHz
     [Documentation]           FreeRTOS_Blinky: SystemCoreClock is 72 MHz and xTickCount advances by 1000 per virtual second (SysTick reload matches configTICK_RATE_HZ).
     Create XMC4500 Machine    FreeRTOS_Blinky
     Execute Command           emulation RunFor "0.5"
-    ${clock}=                 Read Symbol Word  0x2000ffd0
+    ${clock}=                 Read Symbol Word  SystemCoreClock
     Should Be Equal As Integers  ${clock}  72000000
-    ${running}=               Read Symbol Word  0x2000084c
+    ${running}=               Read Symbol Word  xSchedulerRunning
     Should Be Equal As Integers  ${running}  1
-    ${t0}=                    Read Symbol Word  0x20000854
+    ${t0}=                    Read Symbol Word  xTickCount
     Execute Command           emulation RunFor "2.0"
-    ${t1}=                    Read Symbol Word  0x20000854
+    ${t1}=                    Read Symbol Word  xTickCount
     ${delta}=                 Evaluate  ${t1} - ${t0}
     Should Be True            1995 <= ${delta} <= 2005  msg=Tick delta ${delta} in 2 s
 
