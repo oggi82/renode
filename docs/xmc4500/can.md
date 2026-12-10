@@ -163,12 +163,12 @@ Zwei Maschinen im Monitor (`./renode --console`):
 emulation CreateCANHub "hub"
 mach create "tx"
 machine LoadPlatformDescription @platforms/boards/xmc4500_relax_lite_kit.repl
-sysbus LoadELF @/home/<user>/mtw/CAN_Transmitter/build/APP_KIT_XMC45_RELAX_V1/Debug/mtb-example-xmc-can-transmitter.elf
+sysbus LoadELF @/pfad/zu/xmc4500_samples/build/firmware/CAN_Transmitter.elf
 cpu VectorTableOffset 0x08000000
 connector Connect sysbus.can0 hub
 mach create "rx"
 machine LoadPlatformDescription @platforms/boards/xmc4500_relax_lite_kit.repl
-sysbus LoadELF @/home/<user>/mtw/CAN_Receiver/build/APP_KIT_XMC45_RELAX_V1/Debug/mtb-example-xmc-can-receiver.elf
+sysbus LoadELF @/pfad/zu/xmc4500_samples/build/firmware/CAN_Receiver.elf
 cpu VectorTableOffset 0x08000000
 connector Connect sysbus.can0 hub
 showAnalyzer sysbus.usic0ch0

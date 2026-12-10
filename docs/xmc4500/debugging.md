@@ -60,7 +60,7 @@ sequenceDiagram
     participant R as Renode
     participant G as arm-none-eabi-gdb
     Dev->>Ed: F5 (Debug starten)
-    Ed->>Task: renode: build (make all)
+    Ed->>Task: renode: build (./build.sh GPIO_Toggle)
     Ed->>Task: renode: start <ELF>
     Task->>R: Renode starten, ELF laden, GDB-Server :3333
     R-->>Task: Port offen
@@ -83,11 +83,11 @@ sequenceDiagram
 
 ```bash
 # 1. Projekt bauen und Renode starten (CPU wartet auf den Debugger)
-scripts/xmc4500/debug-server.sh start ~/pfad/zu/GPIO_Toggle     # Projektverzeichnis (oder Name, wenn XMC_EXAMPLES_DIR gesetzt ist)
+scripts/xmc4500/debug-server.sh start GPIO_Toggle     # Target (wird mit ./build.sh gebaut) oder ein ELF-Pfad
 
-# 2. Debugger verbinden
+# 2. Debugger verbinden (ELF: $XMC_BUILD_DIR/firmware/GPIO_Toggle.elf)
 /opt/Tools/mtb-gcc-arm-eabi/14.2.1/gcc/bin/arm-none-eabi-gdb \
-    ~/pfad/zu/GPIO_Toggle/build/APP_KIT_XMC45_RELAX_V1/Debug/mtb-example-xmc-gpio-toggle.elf
+    $XMC_EXAMPLES_DIR/build/firmware/GPIO_Toggle.elf
 (gdb) target remote :3333
 (gdb) tbreak main
 (gdb) continue
@@ -100,11 +100,11 @@ scripts/xmc4500/debug-server.sh start ~/pfad/zu/GPIO_Toggle     # Projektverzeic
 scripts/xmc4500/debug-server.sh stop
 ```
 
-Weitere Aufrufe: `debug-server.sh status`, `debug-server.sh start <Example|ELF> --run` (sofort laufen lassen, z. B. für den [Pin-Viewer](pinview.md)). Ports: `XMC_GDB_PORT` (3333) und `XMC_MONITOR_PORT` (1234). Ein laufender Server wird beim erneuten `start` ersetzt.
+Weitere Aufrufe: `debug-server.sh status`, `debug-server.sh start <Target|ELF> --run` (sofort laufen lassen, z. B. für den [Pin-Viewer](pinview.md)). Ports: `XMC_GDB_PORT` (3333) und `XMC_MONITOR_PORT` (1234). Ein laufender Server wird beim erneuten `start` ersetzt.
 
 Hinweise:
 
-- Der ELF wird aus `<Projekt>/build/APP_KIT_XMC45_RELAX_V1/Debug/` genommen und mit Debug-Informationen (`-g`) gebaut; die Quelltextzeilen stimmen mit dem Projektverzeichnis überein.
+- Der ELF wird aus `$XMC_BUILD_DIR/firmware/<Target>.elf` genommen (Standard-Build-Verzeichnis `$XMC_EXAMPLES_DIR/build`) und mit Debug-Informationen (`-g`) gebaut; die Quelltextzeilen stimmen mit dem Firmware-Projekt in `$XMC_EXAMPLES_DIR` überein.
 - Breakpoints im Flash sind Software-Breakpoints (Renode setzt sie im Übersetzer). Die Anzahl ist nicht auf 6 Hardware-Comparatoren begrenzt.
 - Wird der Debugger getrennt, läuft die Emulation weiter. Zum Anhalten im Pin-Viewer „Pause“ drücken oder `debug-server.sh stop`.
 
@@ -113,15 +113,15 @@ Hinweise:
 Voraussetzung: Erweiterung **C/C++** (`ms-vscode.cpptools`).
 
 ```bash
-scripts/xmc4500/setup-ide.sh ~/pfad/zu/GPIO_Toggle   # Projektverzeichnis oder Name; `all` = alle in XMC_EXAMPLES_DIR
-code ~/pfad/zu/GPIO_Toggle
+scripts/xmc4500/setup-ide.sh GPIO_Toggle   # ein Target; wird in XMC_EXAMPLES_DIR geschrieben
+code $XMC_EXAMPLES_DIR
 ```
 
-Das Skript schreibt in das Beispielprojekt:
+Das Skript schreibt in das Firmware-Projekt `XMC_EXAMPLES_DIR` (ein Target je Aufruf; ein neuer Aufruf ersetzt die vorige Konfiguration):
 
 | Datei | Inhalt |
 |---|---|
-| `.vscode/tasks.json` | `renode: build` (`make all`), `renode: start` (baut, startet Renode), `renode: stop`, `renode: run with pin view` |
+| `.vscode/tasks.json` | `renode: build` (`./build.sh GPIO_Toggle`), `renode: start` (baut, startet Renode), `renode: stop`, `renode: run with pin view` |
 | `.vscode/launch.json` | Konfiguration „Renode: debug GPIO_Toggle“ (`cppdbg`, `miDebuggerPath` = ARM-GDB, `miDebuggerServerAddress` = `localhost:3333`, `stopAtEntry` = Halt in `main`, `preLaunchTask` = `renode: start`, `postDebugTask` = `renode: stop`) |
 
 Danach **F5** drücken (Run and Debug → „Renode: debug …“). Die Pfade im Skript sind absolut; wurde die ARM-GDB an anderer Stelle installiert, vorher `XMC_GDB=/pfad/arm-none-eabi-gdb` setzen.
@@ -129,7 +129,7 @@ Danach **F5** drücken (Run and Debug → „Renode: debug …“). Die Pfade im
 ```mermaid
 flowchart TD
     A([F5]) --> B[preLaunchTask: renode: start]
-    B --> C[dependsOn: renode: build, make all]
+    B --> C[dependsOn: renode: build, ./build.sh GPIO_Toggle]
     C --> D{Build ok?}
     D -- nein --> X([Abbruch, Fehler im Problems-Panel])
     D -- ja --> E[debug-server.sh start ELF]
@@ -213,5 +213,5 @@ Läuft nur, wenn `arm-none-eabi-gdb` gefunden wird (sonst „SKIP“); `XMC_GDB`
 | `port 3333 is already in use` | alter Renode oder anderer GDB-Server: `debug-server.sh stop`, `ss -ltnp \| grep 3333` |
 | GDB: `Connection timed out` | Renode ist beendet: `output/xmc4500-debug/renode.log` ansehen |
 | Breakpoint wird nie erreicht | Firmware läuft nicht bis dorthin (Fehler im Modell?) – im Renode-Log nach `Unhandled`/`non existing peripheral` suchen |
-| Editor zeigt keinen Quelltext | ELF und Quellen passen nicht zusammen: Beispiel neu bauen (`make all`) |
+| Editor zeigt keinen Quelltext | ELF und Quellen passen nicht zusammen: Beispiel neu bauen (`./build.sh <Target>`) |
 | nach `continue` bleibt GDB hängen | Emulation nicht gestartet – `--run` beim Start oder im Pin-Viewer „Start“ |

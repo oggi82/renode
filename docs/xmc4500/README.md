@@ -11,7 +11,7 @@ Diagramme sind in [Mermaid](https://mermaid.js.org) geschrieben und werden von G
 ```mermaid
 flowchart LR
     subgraph Host
-        FW["Beispiel-Firmware<br/>~/mtw/&lt;Example&gt; (make all → ELF)"]
+        FW["Beispiel-Firmware<br/>$XMC_EXAMPLES_DIR (./build.sh &lt;target&gt; → ELF)"]
         RT["Robot-Test<br/>tests/platforms/xmc4500/*.robot"]
     end
     subgraph Renode
@@ -25,7 +25,7 @@ flowchart LR
     CPU <-- "MMIO / IRQ" --> PER
     PER <--> BRD
     RT -- "Execute Command / Tester" --> Renode
-    RT -- "make all" --> FW
+    RT -- "./build.sh &lt;target&gt;" --> FW
 ```
 
 Dateien:
@@ -39,7 +39,7 @@ Dateien:
 | Robot-Tests | `tests/platforms/xmc4500/<komponente>.robot`, Ressource `xmc4500.resource` |
 | Hilfsskripte | `scripts/xmc4500/*.sh` |
 | Doku | `docs/xmc4500/` |
-| Beispiel-Firmware (extern) | Projektverzeichnis mit `Makefile`; Pfad angeben oder `XMC_EXAMPLES_DIR` setzen (kein Standardwert) |
+| Beispiel-Firmware (extern) | Verzeichnis des CMake-Projekts mit `build.sh` (`XMC_EXAMPLES_DIR`, kein Standardwert); Build-Verzeichnis `XMC_BUILD_DIR` (Standard `$XMC_EXAMPLES_DIR/build`) |
 | Handbücher (extern) | `~/mtw/docs/` (Reference Manual, Kit-Beschreibung) |
 
 ## Komponenten
@@ -84,7 +84,7 @@ welche Register ins Leere greifen, modelliert genau das, und wiederholt.
 
 ```mermaid
 flowchart TD
-    A([Start: Beispiel wählen]) --> B["Bauen:<br/>scripts/xmc4500/build-example.sh Example"]
+    A([Start: Beispiel wählen]) --> B["Bauen:<br/>scripts/xmc4500/build-example.sh Target"]
     B --> C["ELF analysieren:<br/>readelf / nm / objdump"]
     C --> D["Headless ausführen:<br/>scripts/xmc4500/run-example.sh Example 1"]
     D --> E{"Warnungen im Log?<br/>non existing peripheral<br/>Unhandled read/write"}
@@ -100,7 +100,7 @@ flowchart TD
     L --> M([Committen])
 ```
 
-1. **Beispiel bauen**: `scripts/xmc4500/build-example.sh GPIO_Toggle` (ruft `make all` in `$XMC_EXAMPLES_DIR/GPIO_Toggle` auf und gibt den ELF-Pfad aus). Alle Beispiele: `build-example.sh all`.
+1. **Beispiel bauen**: `scripts/xmc4500/build-example.sh GPIO_Toggle` (ruft `$XMC_EXAMPLES_DIR/build.sh GPIO_Toggle` auf und gibt den ELF-Pfad aus). Die Targets listet `$XMC_EXAMPLES_DIR/build.sh list`; alle Targets: `build-example.sh all`.
 2. **ELF verstehen** (nie den ELF mit einem Texteditor/`Read` öffnen):
    - `arm-none-eabi-readelf -hlS app.elf` zeigt Einstiegspunkt und Segmente (Speicherlayout!).
    - `arm-none-eabi-objdump -d app.elf > dis.txt` und in `dis.txt` die abgefragten Funktionen lesen. Die Literal-Pools (`.word 0x4003xxxx`) verraten alle Peripherie-Basisadressen.
@@ -125,13 +125,13 @@ sequenceDiagram
     participant S as scripts/xmc4500/test.sh
     participant RT as renode-test (Robot)
     participant K as xmc4500.resource
-    participant M as make (~/mtw/Example)
+    participant M as build.sh (XMC_EXAMPLES_DIR)
     participant R as Renode
     participant F as Firmware (ELF)
     S->>RT: tests/platforms/xmc4500/<slug>.robot
-    RT->>K: Create XMC4500 Machine With UART Tester <Example>
-    K->>M: make all
-    M-->>K: build/.../Debug/*.elf
+    RT->>K: Create XMC4500 Machine With UART Tester <Target>
+    K->>M: build.sh <Target> (BUILD_DIR=XMC_BUILD_DIR)
+    M-->>K: build/firmware/<Target>.elf
     K->>R: set bin @elf / include xmc4500_relax_lite_kit.resc
     RT->>R: Start Emulation
     R->>F: führt Firmware aus (Cortex-M4F)
@@ -162,19 +162,27 @@ scripts/xmc4500/test.sh debug               # GDB- und Pin-Viewer-Test
 ```
 
 Voraussetzungen: gebautes Renode (`./build.sh`), Python-venv `~/.venvs/renode-xmc` (Robot Framework, psutil, …; Pfad per `XMC_VENV` änderbar),
-Beispielprojekte, `arm-none-eabi-gcc` und `make`.
+das Firmware-Projekt (CMake, siehe unten) mit `arm-none-eabi-gcc`, `cmake` und `ninja` (bzw. `make`).
 
-**Wo liegen die Projekte?** Es gibt keinen festen Standardpfad. Alle Skripte nehmen entweder den **Pfad eines Projektverzeichnisses** (das mit dem `Makefile`) oder einen **Namen** relativ zu `XMC_EXAMPLES_DIR`:
+**Wo liegen die Firmwares?** Die Beispiele sind **ein** CMake-Projekt (`XMC_EXAMPLES_DIR`, z. B. `~/src/xmc4500_samples`) mit eigenem `build.sh`. Jedes Target (`GPIO_Toggle`, `UART_Printf`, …) ist ein Firmware-Image:
 
 ```bash
-scripts/xmc4500/build-example.sh ~/work/mein-xmc-projekt          # Pfad: keine Konfiguration nötig
-scripts/xmc4500/debug-server.sh start /pfad/zum/projekt
-export XMC_EXAMPLES_DIR=$HOME/mtw                                  # Verzeichnis, das viele Projekte enthält
-scripts/xmc4500/build-example.sh GPIO_Toggle                      # Name
-scripts/xmc4500/build-example.sh all                              # alle Projekte darin
+export XMC_EXAMPLES_DIR=$HOME/src/xmc4500_samples     # oder in scripts/xmc4500/local.env
+$XMC_EXAMPLES_DIR/build.sh list                       # alle Targets
+$XMC_EXAMPLES_DIR/build.sh GPIO_Toggle                # ein Target
+scripts/xmc4500/build-example.sh GPIO_Toggle          # dasselbe, gibt den ELF-Pfad aus
+scripts/xmc4500/build-example.sh all                  # alle Targets
+scripts/xmc4500/run-example.sh GPIO_Toggle 3          # baut bei Bedarf und läuft 3 virtuelle Sekunden
 ```
 
-`XMC_EXAMPLES_DIR` ist nötig für Namen, für `all` und für die Robot-Tests (sie bauen die Beispiele per Namen; ein Pfad geht dort auch). Damit man es nicht jedes Mal setzen muss, kann man es in `scripts/xmc4500/local.env` ablegen (wird von `env.sh` gelesen, nicht versioniert): `export XMC_EXAMPLES_DIR=$HOME/mtw`. Der Test `test.sh debug` nimmt sein GPIO_Toggle-Projekt aus `XMC_DEBUG_TEST_PROJECT` (Pfad) oder aus `XMC_EXAMPLES_DIR`.
+Das ELF liegt in `$XMC_BUILD_DIR/firmware/<Target>.elf` (`XMC_BUILD_DIR` Standard: `$XMC_EXAMPLES_DIR/build`; `build.sh` nimmt es als `BUILD_DIR`). Überall, wo ein Firmware-Name steht, geht auch ein **ELF-Pfad**; eine existierende Datei wird unverändert benutzt:
+
+```bash
+scripts/xmc4500/run-example.sh ~/build/meine-firmware.elf 2
+scripts/xmc4500/debug-server.sh start ~/build/meine-firmware.elf --run
+```
+
+`XMC_EXAMPLES_DIR` ist nötig für Targets, für `all` und für die Robot-Tests (sie bauen die Firmware per `build.sh <Target>`). Damit man es nicht jedes Mal setzen muss, kann man es in `scripts/xmc4500/local.env` ablegen (wird von `env.sh` gelesen, nicht versioniert): `export XMC_EXAMPLES_DIR=$HOME/src/xmc4500_samples`. Der Test `test.sh debug` nimmt sein Target aus `XMC_DEBUG_TEST_TARGET` (Standard `GPIO_Toggle`).
 
 ## Konventionen (für Entwickler und Agents)
 
