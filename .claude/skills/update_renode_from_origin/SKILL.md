@@ -1,6 +1,6 @@
 ---
 name: update_renode_from_origin
-description: Update the renode fork (oggi82/renode) and its forked src/Infrastructure submodule to the upstream renode/renode and renode/renode-infrastructure master - rebase the fork's commits onto upstream in a worktree, build, run the XMC4500 robot suite, reset master to the synced branch. Use when asked to sync, update or rebase renode with upstream/origin, or to refresh master from upstream.
+description: Update the renode fork (oggi82/renode) and its forked src/Infrastructure submodule to the upstream renode/renode and renode/renode-infrastructure master - merge upstream into the fork in a worktree, build, run the XMC4500 robot suite, fast-forward master (no force push). Use when asked to sync, update or rebase renode with upstream/origin, or to refresh master from upstream.
 ---
 
 # Update renode (and its Infrastructure fork) from upstream
@@ -16,10 +16,11 @@ Other submodules (`lib/*`, `src/UI`, `tools/*`) are **not** forks: they are only
 
 **Decisions fixed in the interview - follow them:**
 - Scope: renode **and** the Infrastructure fork.
-- Branches: sync branch `sync-master`, backup branch `backup/master-before-upstream-sync`. Use a `git worktree` for the rebase.
+- Method: **merge** `upstream/master` into the fork's master, never rebase. History is never rewritten, so master only moves forward and **no push ever needs `--force`**. Conflicts are resolved once per sync.
+- Branches: sync branch `sync-master`, created fresh from `master` in a `git worktree`. If a local `sync-master` already exists, stop and ask.
 - Build: `./build.sh` **without** `--skip-fetch`, with `-- -p:SignAssembly=false` (see Pitfalls).
 - Tests: the XMC4500 suite (`scripts/xmc4500/test.sh all`) against the samples folder. If `XMC_EXAMPLES_DIR` is unset or the folder does not exist, **ask the user for the samples folder** (do not guess).
-- Master: back it up, then point it at the rebased `sync-master` (reset). **Ask before any force push.**
+- Master: fast-forward it to `sync-master` (`git merge --ff-only`). **Never force push**; a rejected push means stop and report.
 - Pushes: **pause before every push** and show the exact commands; only push when the user confirms.
 - At the end: remove the worktrees this skill created.
 
@@ -32,47 +33,37 @@ Work from the renode repo root unless a step says otherwise. Never run bare `git
 3. Fetch without recursing into submodules:
    `git fetch upstream --no-recurse-submodules`, `git fetch origin --no-recurse-submodules` (if it fails, fetch over HTTPS as above).
 4. Check the samples folder and venv exist (see step 6). Ask for the samples folder now if needed, not at the end.
+5. In both repos, `master` must equal `origin/master` (`git rev-parse master origin/master`). If local master is behind, fast-forward it; if it is ahead or diverged, stop and ask. This guarantees the final push is a fast-forward.
 
 ## 1. Infrastructure first
-
-The Infrastructure pin in the fork's `master` tells you which upstream commit the fork is built on. Use the merge base, not the pin, as the rebase base.
 
 ```
 cd src/Infrastructure
 git fetch https://github.com/renode/renode-infrastructure.git master   # FETCH_HEAD is per worktree; keep the SHA
 UP=<sha of upstream master>                                     # git rev-parse FETCH_HEAD right after fetching
-git worktree add -b sync-master .claude/worktrees/sync-master-rebase master
-cd .claude/worktrees/sync-master-rebase
-MB=$(git merge-base HEAD $UP)
-git rebase --rebase-merges --onto $UP $MB                        # worked cleanly last time (68 commits)
+git worktree add -b sync-master .claude/worktrees/sync-master-infra master
+cd .claude/worktrees/sync-master-infra
+git merge --no-ff $UP -m "Merge upstream renode-infrastructure master"
 ```
 
-Do not use `FETCH_HEAD` inside a worktree; use the SHA. Note the new Infrastructure tip (`git rev-parse HEAD`).
+Do not use `FETCH_HEAD` inside a worktree; use the SHA. Resolve conflicts by hand (`git add`, `git commit`). Note the new Infrastructure tip (`git rev-parse HEAD`).
 
-## 2. Renode rebase in a worktree
+## 2. Renode merge in a worktree
 
 ```
 cd <renode root>
 git worktree add -b sync-master .claude/worktrees/sync-master master
 cd .claude/worktrees/sync-master
-git merge-base HEAD upstream/master            # MB
-git rebase --onto upstream/master $MB          # linear, NOT --rebase-merges
-bash .claude/skills/update_renode_from_origin/resolve_rebase.sh "$PWD"
+git merge --no-ff --no-commit upstream/master
+bash .claude/skills/update_renode_from_origin/resolve_merge.sh "$PWD" <infra sha>
 ```
 
-Why linear: replaying upstream merge commits produces conflicts that linear replay avoids.
+`resolve_merge.sh` stages the `src/Infrastructure` pin (the merged Infrastructure tip from step 1) and lists every other conflict (exit 2). Resolve those by hand: read the hunk, keep the fork's additions **and** upstream's changes, `git add <file>`. Typical files: `tests/tests.yaml` (keep the fork's `tests/...` registrations), `platforms/cpus/xmc4500.repl`, `.gitignore`. Do not resolve by deleting conflict markers blindly: that once duplicated hunks in `xmc4500.repl`.
 
-`resolve_rebase.sh` resolves three kinds of conflict automatically and stops on anything else (exit 2). Per file it does:
-- `src/Infrastructure` (gitlink): takes the replayed commit's pointer, fixed at the end.
-- `.gitignore`, `platforms/cpus/xmc4500.repl`: **keeps both sides** by deleting the markers. This is only correct for purely additive blocks. Last time, interleaved hunks in `xmc4500.repl` came out duplicated and split, which broke the platform. **Check these files afterwards**: `git diff <master> HEAD -- <file>` must contain only what the fork changed.
-- `tests/tests.yaml`: takes upstream's side. The fork's test registrations are then **lost** and must be re-added once at the end (diff `git show master:tests/tests.yaml` against HEAD and insert the missing `tests/...` lines in the same place).
-
-Handle a manual conflict yourself: read the hunk, decide, `git add`, then `git rebase --continue`.
-
-At the end of the rebase:
-1. Set pins: `git update-index --cacheinfo 160000,<infra sha>,src/Infrastructure` (the rebased Infrastructure tip from step 1), and for `src/UI`, `tools/dts2repl`, `tools/models_analyzer` use upstream's pins (`git ls-tree upstream/master -- <path>`).
-2. Restore `tests/tests.yaml` entries as above, then commit: `XMC4500: Restore test registrations and point Infrastructure at the rebased fork` (+ attribution, see below).
-3. **Verify fork-owned files**: for every file in `git diff --name-only <MB> master` that upstream does not have (`git cat-file -e upstream/master:<path>` fails), `git diff master HEAD -- <path>` must be empty. Restore from `master` where it isn't. Also check `git diff --summary` for mode changes.
+Before committing:
+1. Pins: for `src/UI`, `tools/dts2repl`, `tools/models_analyzer` use upstream's pins (`git ls-tree upstream/master -- <path>`, set with `git update-index --cacheinfo 160000,<sha>,<path>`). Check `git diff --cached master -- src/Infrastructure` shows the infra sha.
+2. **Verify fork-owned files**: for every file in `git diff --name-only $(git merge-base master upstream/master) master` that upstream does not have (`git cat-file -e upstream/master:<path>` fails), `git diff --cached master -- <path>` must be empty.
+3. Commit the merge: `git commit -m "Merge upstream renode master"` (+ attribution, see below).
 
 ## 3. Infrastructure into the renode worktree
 
@@ -80,11 +71,11 @@ At the end of the rebase:
 cd .claude/worktrees/sync-master
 git submodule update --init --recursive        # nested tlib and lib/* get checked out
 cd src/Infrastructure
-git fetch <main .git/modules/src/Infrastructure path> sync-master   # the rebased objects live in the main module store
+git fetch <main .git/modules/src/Infrastructure path> sync-master   # the merged objects live in the main module store
 git checkout --detach <infra sha>
 ```
 
-Without the last fetch the submodule can't find the rebased commit (each worktree has its own module store).
+Without the last fetch the submodule can't find the merged commit (each worktree has its own module store).
 
 ## 4. Build
 
@@ -120,11 +111,11 @@ Run it in the background. It takes roughly 15–20 minutes. Poll `grep -E 'Suite
 
 Known failure modes:
 - Hard-coded RAM addresses in robot files break after a rebuild. Use `sysbus GetSymbolAddress "<name>"` (as `dma-fce.robot` and `rtos-misc.robot` do).
-- `platform.robot` fails with "unexpected/duplicate peripheral" in `xmc4500.repl`: the repl got corrupted in the rebase; restore from master (step 2).
+- `platform.robot` fails with "unexpected/duplicate peripheral" in `xmc4500.repl`: the merge resolution of the repl is wrong; compare with `git show master:platforms/cpus/xmc4500.repl` (step 2).
 
 Report: per suite pass/fail counts, the failing test names with the first error line, and the skipped tests (expected: HIB_IO routing, USB).
 
-If a test fails because of the rebase, fix it on `sync-master` (in the worktree) and commit. If it fails for another reason, report it and do not change the test.
+If a test fails because of the merge, fix it on `sync-master` (in the worktree) and commit. If it fails for another reason, report it and do not change the test.
 
 ## 7. Commits
 
@@ -134,22 +125,23 @@ Commit on `sync-master` in the worktree, submodule first, then the renode repo. 
 
 Do the local work, then **stop and show** the user:
 
-1. Backup (local, safe): `git branch backup/master-before-upstream-sync master` (if the name already exists, stop and ask; do not overwrite).
-2. In the main checkout (`git status` must be clean): `git reset --hard sync-master`, then `git submodule update --init --recursive`.
-   Merging instead of resetting does not work: the histories diverged too far and the submodule pins conflict.
-3. Pushes, to be confirmed by the user:
-   - `git -C src/Infrastructure push https://github.com/oggi82/renode-infrastructure.git sync-master:refs/heads/sync-master`
-   - `git push https://github.com/oggi82/renode.git sync-master:refs/heads/sync-master`
-   - Master on both repos. This is a **force push**: ask explicitly. Use `--force-with-lease=master:<old sha>` with the remote's current SHA, e.g. `git push --force-with-lease=master:<old> <url> <new>:refs/heads/master`.
-   Push the Infrastructure branch/master **before** renode's, so the pinned commit resolves on GitHub.
+1. Fast-forward master locally (`git status` must be clean):
+   - `git -C src/Infrastructure merge --ff-only sync-master`
+   - `git merge --ff-only sync-master`, then `git submodule update --init --recursive`.
+   If `--ff-only` refuses, master moved since step 0: stop and report. Do not reset.
+2. Check both pushes are fast-forwards: `git merge-base --is-ancestor origin/master master` in both repos.
+3. Pushes, to be confirmed by the user. Infrastructure **before** renode, so the pinned commit resolves on GitHub:
+   - `git -C src/Infrastructure push https://github.com/oggi82/renode-infrastructure.git master`
+   - `git push https://github.com/oggi82/renode.git master`
+   **Never** use `--force` or `--force-with-lease`. A rejected push (non-fast-forward) means someone pushed in between: stop and report.
 
 Show the old and new SHAs of every ref that will move.
 
 ## 9. Cleanup
 
 After master is updated locally (and after pushes, if the user confirmed them):
-- `git worktree remove .claude/worktrees/sync-master` in the renode repo and `git worktree remove .claude/worktrees/sync-master-rebase` in `src/Infrastructure`, then `git worktree prune`.
-- Keep the `sync-master` branch and the backup branch.
+- `git worktree remove .claude/worktrees/sync-master` in the renode repo and `git worktree remove .claude/worktrees/sync-master-infra` in `src/Infrastructure`, then `git worktree prune`.
+- Delete the local `sync-master` branch in both repos (`git branch -d sync-master`; `-d` refuses if it is not merged into master). The next run creates it fresh.
 - Remove only worktrees this skill created; check each one is clean before removing it.
 
 ## 10. Report
