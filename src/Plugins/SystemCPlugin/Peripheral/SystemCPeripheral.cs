@@ -24,7 +24,7 @@ using Range = Antmicro.Renode.Core.Range;
 
 namespace Antmicro.Renode.Peripherals.SystemC
 {
-    public unsafe partial class SystemCPeripheral : IQuadWordPeripheral, IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IMultibyteWritePeripheral, INumberedGPIOOutput, IGPIOReceiver, IDirectAccessPeripheral, IHasBusRegistrationConstraints
+    public unsafe partial class SystemCPeripheral : BasicBusPeripheral, IQuadWordPeripheral, IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IMultibyteWritePeripheral, INumberedGPIOOutput, IGPIOReceiver, IDirectAccessPeripheral, IHasBusRegistrationConstraints
     {
         public SystemCPeripheral(
                 IMachine machine,
@@ -32,14 +32,13 @@ namespace Antmicro.Renode.Peripherals.SystemC
                 int port = 0,
                 int timeSyncPeriodUS = 1000,
                 bool disableTimeoutCheck = false
-        )
+        ) : base(machine)
         {
             this.address = address;
             this.requestedPort = port;
             this.machine = machine;
             this.timeSyncPeriodUS = timeSyncPeriodUS;
             this.disableTimeoutCheck = disableTimeoutCheck;
-            sysbus = machine.GetSystemBus(this);
 
             directAccessPeripherals = new Dictionary<int, IDirectAccessPeripheral>();
 
@@ -99,7 +98,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
             WriteInternal(RenodeAction.WriteRegister, dataLength, offset, value, connectionIndex, out _);
         }
 
-        public void Reset()
+        public override void Reset()
         {
             var request = new RenodeMessage(RenodeAction.Reset, 0, 0, 0, 0, 0);
             SendRequest(request, out var response);
@@ -218,8 +217,6 @@ namespace Antmicro.Renode.Peripherals.SystemC
 
         public bool DisableDebugAccess { get; set; }
 
-        public bool MapMemoryOnReadOrWriteOnlyDmiGrant { get; set; }
-
         // NumberOfGPIOPins must be equal to renode_bridge.h:NUM_GPIO
         public const int NumberOfGPIOPins = 4098;
 
@@ -333,7 +330,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
             DebugHelper.Assert(dataLength <= 8);
             var extensionFields = GetExtensionFields(out _, out _, out var semihosting, out var initiatorId);
             var dataLengthWithExtensionFields = (byte)(extensionFields | dataLength);
-            var onCpuThread = sysbus.TryGetCurrentCPU(out var cpu) && cpu.OnPossessedThread;
+            var onCpuThread = BusController.TryGetCurrentCPU(out var cpu) && cpu.OnPossessedThread;
             if(!DisableDebugAccess && (!onCpuThread || semihosting))
             {
                 action = RenodeAction.ReadDebug;
@@ -392,7 +389,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
             DebugHelper.Assert(dataLength <= 8);
             var extensionFields = GetExtensionFields(out _, out _, out var semihosting, out var initiatorId);
             var dataLengthWithExtensionFields = (byte)(extensionFields | dataLength);
-            var onCpuThread = sysbus.TryGetCurrentCPU(out var cpu) && cpu.OnPossessedThread;
+            var onCpuThread = BusController.TryGetCurrentCPU(out var cpu) && cpu.OnPossessedThread;
             if(!DisableDebugAccess && (!onCpuThread || semihosting))
             {
                 action = RenodeAction.WriteDebug;
@@ -522,7 +519,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
                 bool writeToSharedMem = false;
                 if(message.IsSystemBusConnection())
                 {
-                    var targetMem = sysbus.FindMemory(message.Address, context);
+                    var targetMem = BusController.FindMemory(message.Address, context);
                     if(targetMem != null)
                     {
                         writeToSharedMem = targetMem.Peripheral.UsingSharedMemory;
@@ -530,16 +527,16 @@ namespace Antmicro.Renode.Peripherals.SystemC
                     switch(message.DataLength)
                     {
                     case 1:
-                        sysbus.WriteByte(message.Address, (byte)message.Payload, context);
+                        BusController.WriteByte(message.Address, (byte)message.Payload, context);
                         break;
                     case 2:
-                        sysbus.WriteWord(message.Address, (ushort)message.Payload, context);
+                        BusController.WriteWord(message.Address, (ushort)message.Payload, context);
                         break;
                     case 4:
-                        sysbus.WriteDoubleWord(message.Address, (uint)message.Payload, context);
+                        BusController.WriteDoubleWord(message.Address, (uint)message.Payload, context);
                         break;
                     case 8:
-                        sysbus.WriteQuadWord(message.Address, message.Payload, context);
+                        BusController.WriteQuadWord(message.Address, message.Payload, context);
                         break;
                     default:
                         this.Log(LogLevel.Error, "SystemC integration error - invalid data length {0} sent through backward connection from the SystemC process.", message.DataLength);
@@ -560,7 +557,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
                 bool readFromSharedMem = false;
                 if(message.IsSystemBusConnection())
                 {
-                    var targetMem = sysbus.FindMemory(message.Address, context);
+                    var targetMem = BusController.FindMemory(message.Address, context);
                     if(targetMem != null)
                     {
                         readFromSharedMem = targetMem.Peripheral.UsingSharedMemory;
@@ -568,16 +565,16 @@ namespace Antmicro.Renode.Peripherals.SystemC
                     switch(message.DataLength)
                     {
                     case 1:
-                        payload = (ulong)sysbus.ReadByte(message.Address, context);
+                        payload = (ulong)BusController.ReadByte(message.Address, context);
                         break;
                     case 2:
-                        payload = (ulong)sysbus.ReadWord(message.Address, context);
+                        payload = (ulong)BusController.ReadWord(message.Address, context);
                         break;
                     case 4:
-                        payload = (ulong)sysbus.ReadDoubleWord(message.Address, context);
+                        payload = (ulong)BusController.ReadDoubleWord(message.Address, context);
                         break;
                     case 8:
-                        payload = (ulong)sysbus.ReadQuadWord(message.Address, context);
+                        payload = (ulong)BusController.ReadQuadWord(message.Address, context);
                         break;
                     default:
                         this.Log(LogLevel.Error, "SystemC integration error - invalid data length {0} sent through backward connection from the SystemC process.", message.DataLength);
@@ -594,7 +591,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
                 SendBackwardResponse(readResponseMessage);
                 break;
             case RenodeAction.DMIReq:
-                var targetMemory = sysbus.FindMemory(message.Address, context);
+                var targetMemory = BusController.FindMemory(message.Address, context);
                 var mapping = targetMemory?.GetFileMappingParameters(message.Address);
                 DMIMessage responseDMIMessage;
                 if(mapping == null)
@@ -631,13 +628,9 @@ namespace Antmicro.Renode.Peripherals.SystemC
 
         private void TryToInvalidateTBs(ulong startAddress, ulong endAddress)
         {
-            foreach(var cpu in machine.SystemBus.GetCPUs().OfType<CPU.ICPU>())
+            foreach(var translationCPU in machine.GetPeripheralsOfType<CPU.TranslationCPU>())
             {
-                var translationCPU = cpu as TranslationCPU;
-                if(translationCPU != null)
-                {
-                    translationCPU.OrderTranslationBlocksInvalidation(checked((nint)startAddress), checked((nint)endAddress));
-                }
+                translationCPU.OrderTranslationBlocksInvalidation(checked((nint)startAddress), checked((nint)endAddress));
             }
         }
 
@@ -647,7 +640,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
             {
                 return;
             }
-            if(machine.SystemBus.TryGetCurrentCPU(out var icpu))
+            if(BusController.TryGetCurrentCPU(out var icpu))
             {
                 var baseCPU = icpu as BaseCPU;
                 if(baseCPU != null)
@@ -678,7 +671,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
                 return;
             }
 
-            if(!sysbus.TryGetCurrentCPU(out var cpu))
+            if(!BusController.TryGetCurrentCPU(out var cpu))
             {
                 return;
             }
@@ -697,7 +690,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
                     this.WarningLog("Trying to map memory on an undefined initiator with id: {0}", initiatorId);
                     return;
                 }
-                else if(initiator.MappedRanges.ContainsPoint(offset))
+                else if(initiator.IsAddressMapped(offset, isRead ? MappedAccess.Read : MappedAccess.Write))
                 {
                     return;
                 }
@@ -716,8 +709,7 @@ namespace Antmicro.Renode.Peripherals.SystemC
             var endAddress = dmiNativeMessage.EndAddress;
             var mappedAddress = checked((nint)dmiNativeMessage.Pointer);
 
-            var allowToMap = MapMemoryOnReadOrWriteOnlyDmiGrant ? dmiAccess != DmiAccess.None : dmiAccess == DmiAccess.ReadWrite;
-            if(!allowToMap || mappedAddress == IntPtr.Zero || endAddress < startAddress)
+            if(dmiAccess == DmiAccess.None || mappedAddress == IntPtr.Zero || endAddress < startAddress)
             {
                 return;
             }
@@ -753,24 +745,12 @@ namespace Antmicro.Renode.Peripherals.SystemC
                     return;
                 }
 
-                var mappedDmiRanges = initiator.MappedRanges;
-
-                if(mappedDmiRanges.ContainsWholeRange(range))
+                var rangesToMap = initiator.RegisterMappedRanges(range, dmiAccess.ToMappedAccess());
+                if(rangesToMap.Count == 0)
                 {
                     return;
                 }
 
-                var rangesToMap = new List<Range> { range };
-                foreach(var existingRange in mappedDmiRanges)
-                {
-                    rangesToMap = rangesToMap.SelectMany(x => x.Subtract(existingRange)).ToList();
-                    if(!rangesToMap.Any())
-                    {
-                        return;
-                    }
-                }
-
-                mappedDmiRanges.Add(range);
                 this.DebugLog("Requested mapped SystemC DMI region {0}", range);
                 machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
                 {
@@ -780,13 +760,13 @@ namespace Antmicro.Renode.Peripherals.SystemC
             }
         }
 
-        private void MapRanges(List<Range> rangesToMap, ulong startAddress, nint mappedAddress, ICPU cpu)
+        private void MapRanges(List<(Range, MappedAccess)> rangesToMap, ulong startAddress, nint mappedAddress, ICPU cpu)
         {
-            foreach(var rangeToMap in rangesToMap)
+            foreach(var (rangeToMap, access) in rangesToMap)
             {
                 var pointerOffset = (long)(rangeToMap.StartAddress - startAddress);
                 var rangeMappedAddress = new IntPtr(mappedAddress + pointerOffset);
-                sysbus.MapMemory(new DmiMappedSegment(rangeToMap.StartAddress, rangeToMap.Size, rangeMappedAddress, MappedAccess.All), this, context: cpu as ICPUWithMappedMemory);
+                BusController.MapMemory(new DmiMappedSegment(rangeToMap.StartAddress, rangeToMap.Size, rangeMappedAddress, access), this, context: cpu as ICPUWithMappedMemory);
             }
         }
 
@@ -811,7 +791,6 @@ namespace Antmicro.Renode.Peripherals.SystemC
                     return;
                 }
 
-                var mappedDmiRanges = initiator.MappedRanges;
                 var range = (startAddress).To(endAddress);
                 // The range has to be aligned to the guest page size
                 // to be unregistered from tlib. Expand it to the
@@ -822,11 +801,12 @@ namespace Antmicro.Renode.Peripherals.SystemC
                 var alignedEndAddressExclusive = (range.EndAddress + 1).AlignUpToMultipleOf(pageSize);
                 range = new Range(alignedStartAddress, alignedEndAddressExclusive - alignedStartAddress);
 
-                // Don't use lazy evaluation for `intersectingRanges`.
-                // The collection is modified right below, and the callback
-                // would otherwise see the modified state at the next sync point.
-                var intersectingRanges = mappedDmiRanges.Select(collectionRange => collectionRange.Intersect(range)).Where(r => r.HasValue).ToList();
-                mappedDmiRanges.Remove(range);
+                var intersectingRanges = initiator.UnregisterMappedRanges(range);
+                if(intersectingRanges.Count == 0)
+                {
+                    return;
+                }
+
                 this.DebugLog("Requested invalidation of SystemC DMI region <0x{0:X}, 0x{1:X}>", startAddress, endAddress);
                 machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
                 {
@@ -836,10 +816,10 @@ namespace Antmicro.Renode.Peripherals.SystemC
             }
         }
 
-        private void UnmapRanges(IEnumerable<Range?> ranges, Initiator initiator)
+        private void UnmapRanges(IEnumerable<Range> ranges, Initiator initiator)
         {
             var translationCpu = initiator.Cpu as TranslationCPU;
-            var baseAddresses = sysbus.GetRegisteredPeripherals(translationCpu)
+            var baseAddresses = BusController.GetRegisteredPeripherals(translationCpu)
                 .Where(registered => registered.Peripheral == this)
                 .Select(registered => registered.RegistrationPoint.Range.StartAddress - registered.RegistrationPoint.Offset)
                 .ToList();
@@ -855,10 +835,10 @@ namespace Antmicro.Renode.Peripherals.SystemC
                 {
                     // MapMemory supports mapping segments with addresses relative to owner peripheral.
                     // UnmapMemory always assumes absolute address, so take a registration offset into account.
-                    var invalidatedRange = new Range(checked(baseAddress + range.Value.StartAddress), range.Value.Size);
+                    var invalidatedRange = new Range(checked(baseAddress + range.StartAddress), range.Size);
                     try
                     {
-                        sysbus.UnmapMemory(invalidatedRange, context: translationCpu);
+                        BusController.UnmapMemory(invalidatedRange, context: translationCpu);
                     }
                     catch(RecoverableException)
                     {
@@ -899,14 +879,14 @@ namespace Antmicro.Renode.Peripherals.SystemC
         private byte GetExtensionFields(out bool secure, out bool privileged, out bool semihosting, out uint initiatorId)
         {
             initiatorId = 0;
-            if(sysbus.TryGetTransactionInitiator(out var initiator))
+            if(BusController.TryGetTransactionInitiator(out var initiator))
             {
                 if(initiator is CPUCore cpu)
                 {
                     initiatorId = cpu.MultiprocessingId;
                 }
             }
-            if(sysbus.TryGetCurrentContextState<CortexM.ContextState>(out var _, out var cpuState))
+            if(BusController.TryGetCurrentContextState<CortexM.ContextState>(out var _, out var cpuState))
             {
                 secure = cpuState.CpuSecure;
                 privileged = cpuState.Privileged;
@@ -942,7 +922,6 @@ namespace Antmicro.Renode.Peripherals.SystemC
         private readonly Dictionary<int, IDirectAccessPeripheral> directAccessPeripherals;
         private readonly Dictionary<uint, Initiator> initiators = new Dictionary<uint, Initiator>();
         private readonly int timeSyncPeriodUS;
-        private readonly IBusController sysbus;
         private const int DmiSupported = 1;
 
         private sealed class Initiator
@@ -950,14 +929,88 @@ namespace Antmicro.Renode.Peripherals.SystemC
             public Initiator(ICPU cpu)
             {
                 Cpu = cpu;
-                MappedRanges = new MinimalRangesCollection();
+                readMappings = new MinimalRangesCollection();
+                writeMappings = new MinimalRangesCollection();
+            }
+
+            public bool IsAddressMapped(ulong address, MappedAccess access)
+            {
+                return access switch
+                {
+                    MappedAccess.Read => readMappings.ContainsPoint(address),
+                    MappedAccess.Write => writeMappings.ContainsPoint(address),
+                    _ => throw new ArgumentException($"Unhandled {nameof(MappedAccess)} variant: {access}"),
+                };
+            }
+
+            public List<(Range, MappedAccess)> RegisterMappedRanges(Range range, MappedAccess access)
+            {
+                // NOTE: Since the actual mapping/unmapping operation happen in the nearest sync state
+                // this function needs to return a non-lazy evaluated result (i.e. not a LINQ expression)
+                // to ensure that the result doesn't change by the time the actual mapping/unmapping happens.
+
+                IEnumerable<Range> newReads = [];
+                IEnumerable<Range> newWrites = [];
+                var newAlls = new MinimalRangesCollection();
+
+                if(access.HasFlag(MappedAccess.Read))
+                {
+                    newAlls.AddAll(writeMappings.Select(r => r.Intersect(range)).OfType<Range>());
+                    newReads = SubtractAll(range, readMappings);
+                    readMappings.Add(range);
+                }
+                if(access.HasFlag(MappedAccess.Write))
+                {
+                    newAlls.AddAll(readMappings.Select(r => r.Intersect(range)).OfType<Range>());
+                    newWrites = SubtractAll(range, writeMappings);
+                    writeMappings.Add(range);
+                }
+
+                foreach(var all in newAlls)
+                {
+                    newReads = newReads.SelectMany(r => r.Subtract(all));
+                    newWrites = newWrites.SelectMany(r => r.Subtract(all));
+                }
+
+                return [
+                    ..newReads.Select(r => (r, MappedAccess.Read)),
+                    ..newWrites.Select(r => (r, MappedAccess.Write)),
+                    ..newAlls.Select(r => (r, MappedAccess.All)),
+                ];
+            }
+
+            public List<Range> UnregisterMappedRanges(Range range)
+            {
+                // NOTE: Since the actual mapping/unmapping operation happen in the nearest sync state
+                // this function needs to return a non-lazy evaluated result (i.e. not a LINQ expression)
+                // to ensure that the result doesn't change by the time the actual mapping/unmapping happens.
+
+                // Unmapping happens regardless of the mapped access modes
+                var toUnmap = new MinimalRangesCollection([..readMappings, ..writeMappings]).Select(r => r.Intersect(range)).OfType<Range>().ToList();
+                foreach(var r in toUnmap)
+                {
+                    readMappings.Remove(r);
+                    writeMappings.Remove(r);
+                }
+                return toUnmap;
             }
 
             public ICPU Cpu { get; }
 
-            public MinimalRangesCollection MappedRanges { get; }
-
             public bool DeferredHalt { get; set; }
+
+            private static IEnumerable<Range> SubtractAll(Range range, IEnumerable<Range> toRemove)
+            {
+                var collection = new MinimalRangesCollection([range]);
+                foreach(var r in toRemove)
+                {
+                    collection.Remove(r);
+                }
+                return collection;
+            }
+
+            private readonly MinimalRangesCollection readMappings;
+            private readonly MinimalRangesCollection writeMappings;
         }
 
         private sealed class DmiMappedSegment : IMappedSegment

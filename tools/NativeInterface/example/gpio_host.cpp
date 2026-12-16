@@ -1,12 +1,10 @@
-#include <cinttypes>
-#include <condition_variable>
+#include <atomic>
 #include <cstdint>
-#include <cstdio>
-#include <mutex>
 
-#include "native_host.hpp"
+#include "test_host.hpp"
 
-using namespace native_host;
+using namespace renode_cpp;
+using namespace test_host;
 
 //  The device serves the guest's write to its start register by writing a word into guest RAM and
 //  then pulsing the GPIO input high and back to low, so that the GPIO controller latches an
@@ -27,103 +25,45 @@ constexpr int gpio_input = 0;
 constexpr int gpio_output = 1;
 
 struct dut_state {
-    std::mutex mutex;
-    std::condition_variable test_ended;
-    bool ended = false;
-    uint64_t result = 0;
-    handle<renode_gpio_t> gpio;
-    handle<renode_bus_context_t> bus;
-    bool output_state = false;
+    std::atomic<bool> output_state = false;
+    gpio_handle gpio;
+    sysbus_handle bus;
+    test_result result;
 };
 
-static bool set_gpio_input(renode_gpio_t *gpio, bool state)
+static uint64_t dut_read(dut_state &state, uint64_t address, uint32_t)
 {
-    return check("set the GPIO input", renode_set_gpio_state(gpio, gpio_input, state));
+    return address == output_state_address ? state.output_state.load() : 0;
 }
 
-static void on_gpio_output_change(void *user_data, renode_gpio_event_data_t *event)
+static void dut_write(dut_state &state, uint64_t address, uint32_t, uint64_t value)
 {
-    auto &state = *static_cast<dut_state *>(user_data);
-    std::scoped_lock lock(state.mutex);
-    state.output_state = event->state;
-}
-
-static bool dut_read(dut_state &state, uint64_t address, uint8_t *data, uint32_t size)
-{
-    uint64_t value = 0;
-    if(address == output_state_address) {
-        std::scoped_lock lock(state.mutex);
-        value = state.output_state;
-    }
-
-    store_little_endian(data, size, value);
-    return true;
-}
-
-static bool dut_write(dut_state &state, uint64_t address, const uint8_t *data, uint32_t size)
-{
-    const uint64_t value = load_little_endian(data, size);
-
     if(address == start_address) {
-        if(!check("write the data", renode_sysbus_write(state.bus.get(), data_address, AW_DOUBLE_WORD, &data_word, 1))) {
-            return false;
-        }
-        if(!set_gpio_input(state.gpio.get(), true)) {
-            return false;
-        }
-        return set_gpio_input(state.gpio.get(), false);
+        state.bus.write(data_address, data_word);
+        state.gpio.set_state(gpio_input, true);
+        state.gpio.set_state(gpio_input, false);
     } else if(address == test_end_address) {
-        std::scoped_lock lock(state.mutex);
-        state.result = value;
-        state.ended = true;
-        state.test_ended.notify_one();
+        state.result.report(value);
     }
-
-    return true;
 }
 
 int main(int argc, char *argv[])
 {
+    const host_arguments arguments = parse_arguments(argc, argv);
     dut_state state;
-    external_control control;
-
-    if(!check_usage(argc, argv)) {
-        return exit_setup_error;
-    }
-
+    machine_handle machine;
     const auto on_read = [&state](auto... access) { return dut_read(state, access...); };
-    const auto on_write = [&state](auto... access) { return dut_write(state, access...); };
-    if(!control.connect(argv[1], machine_name, peripheral_name, on_read, on_write)) {
-        return exit_setup_error;
-    }
+    const auto on_write = [&state](auto... access) { dut_write(state, access...); };
 
-    state.gpio = control.get_gpio(gpio_peripheral_name);
-    state.bus = control.get_sysbus();
-    if(!state.gpio || !state.bus) {
-        return exit_setup_error;
-    }
-
-    if(!check("register the GPIO output callback",
-              renode_register_gpio_state_change_callback(state.gpio.get(), gpio_output, &state, on_gpio_output_change))) {
-        return exit_setup_error;
-    }
-
-    if(!control.start()) {
-        return exit_setup_error;
-    }
-
-    uint64_t result;
-    {
-        std::unique_lock lock(state.mutex);
-        state.test_ended.wait(lock, [&state] { return state.ended; });
-        result = state.result;
-    }
-
-    control.disconnect();
-
-    if(result != test_passed) {
-        std::fprintf(stderr, "the guest reported result 0x%" PRIx64 "\n", result);
-        return exit_mismatch;
-    }
-    return exit_pass;
+    const auto set_up = [&](external_control &control) {
+        machine = control.get_machine(machine_name);
+        machine.register_access_callback(peripheral_name, on_read, on_write);
+        state.gpio = machine.get_gpio(gpio_peripheral_name);
+        state.bus = machine.get_sysbus();
+        state.gpio.register_state_change_callback(gpio_output,
+                                                  [&state](bool output_state) { state.output_state = output_state; });
+        control.start();
+    };
+    const auto test = [&](external_control &) { state.result.wait_for_pass(); };
+    return run_test(arguments.script_path, set_up, test);
 }

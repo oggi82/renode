@@ -26,7 +26,7 @@ namespace Antmicro.Renode.Network.ExternalControl
             Instances = new InstanceCollection<IPeripheral>();
         }
 
-        public void RegisterRemoteCallback(int remotePeripheralId, AccessWidth accessWidth, AccessType accessType, IMachine localMachine, IPeripheral localContext = null)
+        public void RegisterRemoteCallback(IBusController busController, int remotePeripheralId, AccessWidth accessWidth, AccessType accessType, IPeripheral localContext = null)
         {
             if(!ValidateRegisterCallbackParameters(accessWidth, accessType, out var parameterError))
             {
@@ -35,7 +35,7 @@ namespace Antmicro.Renode.Network.ExternalControl
 
             lock(remotePeripheralCallbacks)
             {
-                var newCallback = new RemoteCallbackType(remotePeripheralCallbacks.Count, localMachine, localContext);
+                var newCallback = new RemoteCallbackType(remotePeripheralCallbacks.Count, busController, localContext);
                 remotePeripheralCallbacks.Add(newCallback);
                 var response = SendCallbackRegisterRequest(remotePeripheralId, accessWidth, accessType, newCallback.Id);
 
@@ -96,7 +96,7 @@ namespace Antmicro.Renode.Network.ExternalControl
                 registeredCallback = remotePeripheralCallbacks[callbackId];
             }
 
-            var sysbus = registeredCallback.Machine.SystemBus;
+            var sysbus = registeredCallback.BusController;
             var context = registeredCallback.Context;
 
             if(header.AccessType == AccessType.Read)
@@ -251,7 +251,7 @@ namespace Antmicro.Renode.Network.ExternalControl
 
             var expectedByteCount = (int)DataCountToByteCount(width, (ulong)count);
             var response = parent.SendRequest(MessagePayload.Event(Identifier, ed, header));
-            response.LogOnError(Identifier, parent.Owner);
+            ThrowOnFailedAccess(response);
             if(response.Data.Length != expectedByteCount)
             {
                 parent.Owner.ErrorLog("Unexpected read callback response legth: {0} expected {1} bytes", response.Data.Length, expectedByteCount);
@@ -275,7 +275,15 @@ namespace Antmicro.Renode.Network.ExternalControl
             var byteCount = DataCountToByteCount(width, (ulong)count);
             var payload = header.AsRawBytes().Concat(value.Skip(startingIndex).Take((int)byteCount));
             var response = parent.SendRequest(MessagePayload.Event(Identifier, ed, payload.ToArray()));
-            response.LogOnError(Identifier, parent.Owner);
+            ThrowOnFailedAccess(response);
+        }
+
+        private void ThrowOnFailedAccess(MessagePayload response)
+        {
+            if(!response.LogOnError(Identifier, parent.Owner))
+            {
+                throw new BusAccessException(BusAccessError.GenericError);
+            }
         }
 
         private bool ValidateParameters(Operation op, AccessWidth width, ulong dataSize, int commandDataCount, out MessagePayload error)
@@ -362,14 +370,9 @@ namespace Antmicro.Renode.Network.ExternalControl
                 sysbus = bus;
                 context = null;
             }
-            else if(instance is IBusPeripheral busPeripheral)
-            {
-                sysbus = busPeripheral.GetMachine().GetSystemBus(busPeripheral);
-                context = busPeripheral;
-            }
             else if(instance is IPeripheral peripheral)
             {
-                sysbus = peripheral.GetMachine().SystemBus;
+                sysbus = (peripheral as IHasBusController)?.BusController ?? peripheral.GetMachine().GetSystemBus(peripheral);
                 context = peripheral;
             }
             else
@@ -466,7 +469,7 @@ namespace Antmicro.Renode.Network.ExternalControl
             }
         }
 
-        private record struct RemoteCallbackType(int Id, IMachine Machine, IPeripheral Context);
+        private record struct RemoteCallbackType(int Id, IBusController BusController, IPeripheral Context);
 
         private readonly List<RemoteCallbackType> remotePeripheralCallbacks = new();
         private const int SizeOfCallbackId = 4;

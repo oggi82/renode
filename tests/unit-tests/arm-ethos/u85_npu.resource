@@ -7,6 +7,9 @@ Library                             u85_commands.py
 ${U85_NPU_STATUS_DONE}              0xFFFF0022
 ${U85_NPU_STATUS_PARSE_ERROR}       0x12
 
+${IFM_ADDRESS}                      0x2000
+${IFM2_ADDRESS}                     0x2100
+
 *** Keywords ***
 Create NPU Machine
     [Arguments]                     ${macs}=256
@@ -75,7 +78,7 @@ NPU Status Should Be
 NPU Output Should Be
     [Arguments]                     ${expected}
     ${length}=                      Get Length  ${expected}
-    ${actual}=                      Execute Python  [int(value) for value in self.Machine.SystemBus.ReadBytes(0x3000, ${length})]
+    ${actual}=                      Execute Python  [int(value) for value in self.Machine['sysbus.npu'].BusController.ReadBytes(0x3000, ${length})]
     Should Be Equal                 ${actual}  ${expected}
 
 Run Command Stream And Check Parse Error

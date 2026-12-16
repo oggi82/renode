@@ -1,15 +1,15 @@
 #include <algorithm>
 #include <cinttypes>
-#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
 #include <tuple>
 #include <vector>
 
-#include "native_host.hpp"
+#include "test_host.hpp"
 
-using namespace native_host;
+using namespace renode_cpp;
+using namespace test_host;
 
 constexpr const char *machine_name = "bus-handlers";
 constexpr const char *peripheral_name = "sysbus.dut";
@@ -41,10 +41,9 @@ const std::vector<bus_access> expected_accesses = {
 
 struct dut_state {
     std::mutex mutex;
-    std::condition_variable test_ended;
-    bool ended = false;
     uint64_t scratch = 0;
     std::vector<bus_access> accesses;
+    test_result result;
 };
 
 static void print_access(FILE *stream, const char *prefix, const bus_access &access)
@@ -63,29 +62,25 @@ static void record(dut_state &state, const bus_access &entry)
     state.accesses.push_back(entry);
 }
 
-static bool dut_read(dut_state &state, uint64_t address, uint8_t *data, uint32_t size)
+static uint64_t dut_read(dut_state &state, uint64_t address, uint32_t size)
 {
     std::scoped_lock lock(state.mutex);
 
     const uint64_t value = address == scratch_address ? state.scratch : 0;
-    store_little_endian(data, size, value);
     record(state, { access_type::read, address, size, value });
-    return true;
+    return value;
 }
 
-static bool dut_write(dut_state &state, uint64_t address, const uint8_t *data, uint32_t size)
+static void dut_write(dut_state &state, uint64_t address, uint32_t size, uint64_t value)
 {
     std::scoped_lock lock(state.mutex);
 
-    const uint64_t value = load_little_endian(data, size);
     record(state, { access_type::write, address, size, value });
     if(address == scratch_address) {
         state.scratch = value;
     } else if(address == test_end_address) {
-        state.ended = true;
-        state.test_ended.notify_one();
+        state.result.report(value);
     }
-    return true;
 }
 
 static void print_optional_access(const char *prefix, const std::vector<bus_access> &accesses, size_t index)
@@ -97,7 +92,7 @@ static void print_optional_access(const char *prefix, const std::vector<bus_acce
     }
 }
 
-static bool check_accesses(const std::vector<bus_access> &accesses)
+static void check_accesses(const std::vector<bus_access> &accesses)
 {
     bool matched = true;
     const size_t count = std::max(accesses.size(), expected_accesses.size());
@@ -110,34 +105,29 @@ static bool check_accesses(const std::vector<bus_access> &accesses)
         print_optional_access("  expected: ", expected_accesses, i);
         print_optional_access("    actual: ", accesses, i);
     }
-    return matched;
+
+    expect(matched, "the device should have served the expected accesses, but it did not");
 }
 
 int main(int argc, char *argv[])
 {
+    const host_arguments arguments = parse_arguments(argc, argv);
     dut_state state;
-    external_control control;
-    if(!check_usage(argc, argv)) {
-        return exit_setup_error;
-    }
-
+    machine_handle machine;
     const auto on_read = [&state](auto... access) { return dut_read(state, access...); };
-    const auto on_write = [&state](auto... access) { return dut_write(state, access...); };
-    if(!control.connect(argv[1], machine_name, peripheral_name, on_read, on_write) || !control.start()) {
-        return exit_setup_error;
-    }
+    const auto on_write = [&state](auto... access) { dut_write(state, access...); };
 
-    std::vector<bus_access> accesses;
-    {
-        std::unique_lock lock(state.mutex);
-        state.test_ended.wait(lock, [&state] { return state.ended; });
-        accesses = state.accesses;
-    }
+    const auto set_up = [&](external_control &control) {
+        machine = control.get_machine(machine_name);
+        machine.register_access_callback(peripheral_name, on_read, on_write);
+        control.start();
+    };
+    const auto test = [&](external_control &) {
+        //  The accesses include the write of the result, so they also show whether the guest passed.
+        state.result.wait();
 
-    control.disconnect();
-
-    if(!check_accesses(accesses)) {
-        return exit_mismatch;
-    }
-    return exit_pass;
+        std::scoped_lock lock(state.mutex);
+        check_accesses(state.accesses);
+    };
+    return run_test(arguments.script_path, set_up, test);
 }
