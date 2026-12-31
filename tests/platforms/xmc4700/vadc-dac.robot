@@ -73,8 +73,6 @@ Should Convert External Multiplexer Channels In Sequence Mode
     Should Be True            ${select} <= 7
 
 Should Output Sine Wave On DAC Channel 0
-    [Tags]                    skip
-    Skip                      XMC4700 model: DAC output code 9000 is outside the 12 bit range and does not match the expected sine value; under investigation
     [Documentation]           DAC_Sine_Wave: channel 0 runs the pattern generator (signed, scale 64) and the melody changes its frequency, channel 1 is static 0.
     Create XMC4700 Machine With UART Tester  DAC_Sine_Wave
     Execute Command           emulation RunFor "0.0153"
@@ -85,10 +83,10 @@ Should Output Sine Wave On DAC Channel 0
     Should Be Equal As Integers  ${code}  ${expected}
     ${code1}=                 Read Number  ${DAC} GetOutputCode 1
     Should Be Equal As Integers  ${code1}  2048
-    # 500 Hz * 32 samples at fPB = 72 MHz
+    # 500 Hz * 32 samples at fPERIPH = 144 MHz (PBDIV 0): divider 9000
     ${cfg0}=                  Read Number  sysbus ReadDoubleWord 0x48018004
-    Should Be Equal As Integers  ${cfg0 & 0xFFFFF}  4500
-    # after the first beat (100 ms) the melody switches to 20 kHz
+    Should Be Equal As Integers  ${cfg0 & 0xFFFFF}  9000
+    # after the first beat (100 ms) the melody switches to 20 kHz: 144 MHz / (20 kHz * 32) = 225
     Execute Command           emulation RunFor "0.15"
     ${cfg0}=                  Read Number  sysbus ReadDoubleWord 0x48018004
-    Should Be Equal As Integers  ${cfg0 & 0xFFFFF}  112
+    Should Be Equal As Integers  ${cfg0 & 0xFFFFF}  225
