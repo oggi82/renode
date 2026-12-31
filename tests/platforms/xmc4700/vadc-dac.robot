@@ -56,7 +56,7 @@ Should Convert Queue Entries After External Trigger
 
 Should Convert External Multiplexer Channels In Sequence Mode
     [Tags]                    skip
-    Skip                      XMC4700 model: EMUX conversion lines do not appear on the terminal; under investigation
+    Skip                      XMC4700 model: the queue event goes to group service request SR3 (IRQ 21, VADC0_G0_3), which the sample does not enable or handle; no result lines
     [Documentation]           VADC_EMUX: each trigger converts channel 1 for the external multiplexer settings 7 down to 0.
     Create XMC4700 Machine With UART Tester  VADC_EMUX
     Execute Command           ${VADC} SetEmuxVoltage 0 7 0.1
