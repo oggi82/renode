@@ -256,12 +256,12 @@ gpdma0: DMA.XMC4XXX_GPDMA @ sysbus 0x50014000
     dlr: dlr
     firstDlrLine: 0
     numberOfChannels: 8
-    transferFrequency: 36000000
+    transferFrequency: 144000000
     IRQ -> nvic@105
 
 gpdma1: DMA.XMC4XXX_GPDMA @ sysbus 0x50018000
     dlr: dlr
     firstDlrLine: 8
     numberOfChannels: 4
-    transferFrequency: 36000000
+    transferFrequency: 144000000
     IRQ -> nvic@110

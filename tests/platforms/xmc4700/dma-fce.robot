@@ -154,8 +154,19 @@ Should Change The PWM Compare Value From Linked List DMA In DMA_PWM
     Should Be True            ${distinct} >= 8  msg=CR does not change with the DMA blocks: ${values}
 
 Should Transfer SPI Data With Two DMA Channels In SPI_DMA
-    [Documentation]           SPI_DMA (same firmware as the XMC4500 example): the transmit DMA writes one 8 word burst, the TX FIFO peaks at 6 (limit 7)
-    ...                       before the SPI consumes the words, so no new transmit request is raised and the transfer stops after 8 bytes. With the GPDMA0
-    ...                       transferFrequency at 144 MHz instead of the platform value 36 MHz, the transfer completes.
-    [Tags]                    skip
-    Skip                      XMC4700 model: GPDMA0 transfer rate too slow for the 10 MHz SPI clock, the TX FIFO never refills to its limit
+    [Documentation]           SPI_DMA (same firmware as the XMC4500 example): the transmit and receive DMA channels stream 1024 bytes through SPI
+    ...                       loopback. GPDMA0 runs at fDMA = 144 MHz (CPU clock, CPUDIV = 0, reference manual Table 11-5).
+    Create XMC4700 Machine    SPI_DMA
+    Execute Command           machine LoadPlatformDescription @${CURDIR}/spi_dma_loopback.repl
+    Execute Command           emulation RunFor "0.1"
+    ${src}=                   Execute Command  sysbus GetSymbolAddress "src_buffer"
+    ${recv}=                  Execute Command  sysbus GetSymbolAddress "recv_buffer"
+    FOR  ${i}  IN  0  1  2  100  200  255
+        ${a}=                 Read Word  ${{ int($src.strip(), 0) + 4 * ${i} }}
+        ${b}=                 Read Word  ${{ int($recv.strip(), 0) + 4 * ${i} }}
+        Should Be Equal As Integers  ${a}  ${b}  msg=word ${i}
+    END
+    ${first}=                 Read Word  ${{ int($recv.strip(), 0) }}
+    Should Be Equal As Integers  ${first}  ${0x04030201}
+    Create LED Tester         sysbus.port5.led2
+    Assert LED State          false  timeout=0
