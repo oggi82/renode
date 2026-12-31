@@ -109,6 +109,7 @@
 - tests/platforms/xmc4700/dma-fce.robot
 - tests/platforms/xmc4700/can.robot
 - tests/platforms/xmc4700/rtos-misc.robot
+- tests/platforms/xmc4700/flash.robot
 - tests/unit-tests/riscv-custom-instructions.robot
 - tests/unit-tests/riscv-lr-sc-instructions.robot
 - tests/unit-tests/riscv-lr-sc-strong-atomicity.robot
