@@ -154,7 +154,8 @@ Should Change The PWM Compare Value From Linked List DMA In DMA_PWM
     Should Be True            ${distinct} >= 8  msg=CR does not change with the DMA blocks: ${values}
 
 Should Transfer SPI Data With Two DMA Channels In SPI_DMA
-    [Documentation]           SPI_DMA (same firmware as the XMC4500 example): with the XMC4700 configuration the GPDMA0 channels stop after the first eight bytes
-    ...                       (DLR line 7 requests overrun, DAR stays at recv+8). The cause is not found yet; the XMC4500 model keeps streaming.
+    [Documentation]           SPI_DMA (same firmware as the XMC4500 example): the transmit DMA writes one 8 word burst, the TX FIFO peaks at 6 (limit 7)
+    ...                       before the SPI consumes the words, so no new transmit request is raised and the transfer stops after 8 bytes. With the GPDMA0
+    ...                       transferFrequency at 144 MHz instead of the platform value 36 MHz, the transfer completes.
     [Tags]                    skip
-    Skip                      GPDMA0 stops after the first 8 bytes of SPI_DMA on the XMC4700 model (under investigation)
+    Skip                      XMC4700 model: GPDMA0 transfer rate too slow for the 10 MHz SPI clock, the TX FIFO never refills to its limit
