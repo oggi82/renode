@@ -100,6 +100,8 @@
 - tests/platforms/xmc4500/posif.robot
 - tests/platforms/xmc4500/usic.robot
 - tests/platforms/xmc4500/rtos-misc.robot
+- tests/platforms/xmc4700/platform.robot
+- tests/platforms/xmc4700/gpio-eru.robot
 - tests/unit-tests/riscv-custom-instructions.robot
 - tests/unit-tests/riscv-lr-sc-instructions.robot
 - tests/unit-tests/riscv-lr-sc-strong-atomicity.robot

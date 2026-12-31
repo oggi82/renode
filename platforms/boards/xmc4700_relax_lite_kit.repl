@@ -1,0 +1,21 @@
+// Infineon XMC4700 Relax Lite Kit (KIT_XMC47_RELAX_LITE_V1, board user manual rev. 1.6, section 2.4)
+// LED1 is on P5.9 and LED2 on P5.8, BUTTON1 on P15.13 and BUTTON2 on P15.12 (table 3 and table 4 of the manual).
+// The block diagram labels the LEDs the other way round; the tables are used here.
+// The LEDs and buttons are assumed to be active high (the manual does not specify the polarity).
+// The Lite kit has no QSPI flash, CAN transceiver, microSD or Ethernet; those are only assembled on the Relax Kit versions.
+
+using "platforms/cpus/xmc4700.repl"
+
+led1: Miscellaneous.LED @ port5 9
+
+led2: Miscellaneous.LED @ port5 8
+
+port5:
+    9 -> led1@0
+    8 -> led2@0
+
+button1: Miscellaneous.Button @ port15 13
+    -> port15@13
+
+button2: Miscellaneous.Button @ port15 12
+    -> port15@12
