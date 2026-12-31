@@ -1,0 +1,8 @@
+// Test extension for POSIF_QD: phase A on P14.7 and phase B on P14.6 (README, XMC4700 relax kit), routed to POSIF1.IN0B and IN1B
+// (the example uses POSIF1 as QUADRATURE_DECODER_HW).
+// The CCU81 timers of the example (phase signal generation) run unconnected, only their period match flag paces the output lines.
+phaseA: Miscellaneous.Button @ port14 7
+    -> port14@7 | posif1@1
+
+phaseB: Miscellaneous.Button @ port14 6
+    -> port14@6 | posif1@5
