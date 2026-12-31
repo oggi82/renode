@@ -15,17 +15,15 @@ Read Number
 
 *** Test Cases ***
 Should Convert Continuously With Background Source
-    [Tags]                    skip
-    Skip                      XMC4700 model: background result stays 0 on the XMC4700 model (channel 5, the XMC47 CHANNEL_NUMBER); under investigation
-    [Documentation]           VADC_Background: group 0 channel 5 is converted (XMC47 CHANNEL_NUMBER) permanently, the LED is on for results >= 2000.
+    [Documentation]           VADC_Background: group 3 channel 5 is converted (CHANNEL_NUMBER 5 on XMC47, group VADC_GROUP_NUM 3) permanently, the LED is on for results >= 2000.
     Create XMC4700 Machine With UART Tester  VADC_Background
     Create LED Tester         sysbus.port5.led1
-    Execute Command           ${VADC} SetVoltage 0 5 1.0
+    Execute Command           ${VADC} SetVoltage 3 5 1.0
     Start Emulation
     Wait For Line On Uart     ADC Conversion starts  timeout=5
     Wait For Line On Uart     ADC Result value is 4d9  timeout=5
     Assert LED State          false  timeout=1
-    Execute Command           ${VADC} SetVoltage 0 5 2.5
+    Execute Command           ${VADC} SetVoltage 3 5 2.5
     Wait For Line On Uart     ADC Result value is c1f  timeout=5
     Assert LED State          true  timeout=1
 
